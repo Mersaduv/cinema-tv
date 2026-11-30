@@ -19,6 +19,10 @@ function cards(items: CatalogCard[] | undefined, kind: "movie" | "series"): stri
     .join("");
 }
 
+function categoryHref(id: string, title: string): string {
+  return `#/category/${encodeURIComponent(id)}?title=${encodeURIComponent(title)}`;
+}
+
 export async function renderHomeScreen(): Promise<string> {
   const result = await apiGet<HomeCritical>("/home/critical");
 
@@ -27,7 +31,7 @@ export async function renderHomeScreen(): Promise<string> {
       <div class="state-box">
         <h1>خانه</h1>
         <p class="error">API در دسترس نیست: ${result.message || "unknown"}</p>
-        <p class="muted">آدرس API را با ?api= بررسی کنید.</p>
+        <p class="muted">آدرس فعلی را در تنظیمات بررسی کنید یا با ?api= ست کنید.</p>
       </div>
     `;
   }
@@ -40,14 +44,53 @@ export async function renderHomeScreen(): Promise<string> {
   const trending = cards(data.trending_movies?.items, "movie");
   const popular = cards(data.popular_movies?.items, "movie");
 
+  const rails = [
+    renderRail(
+      "ویژه فیلم",
+      featuredMovies,
+      categoryHref("featured-movies", "ویژه فیلم"),
+    ),
+    renderRail(
+      "ویژه سریال",
+      featuredSeries,
+      categoryHref("featured-series", "ویژه سریال"),
+    ),
+    renderRail(
+      "جدیدترین فیلم‌ها",
+      freshMovies,
+      categoryHref("latest-movies", "جدیدترین فیلم‌ها"),
+    ),
+    renderRail(
+      "جدیدترین سریال‌ها",
+      freshSeries,
+      categoryHref("latest-series", "جدیدترین سریال‌ها"),
+    ),
+    renderRail(
+      "ترند",
+      trending,
+      categoryHref("trending-movies", "ترند"),
+    ),
+    renderRail(
+      "محبوب",
+      popular,
+      categoryHref("popular-movies", "محبوب"),
+    ),
+  ]
+    .filter(Boolean)
+    .join("");
+
   return `
     <div class="page">
-      <h1>خانه</h1>
-      ${renderRail("ویژه فیلم", featuredMovies)}
-      ${renderRail("ویژه سریال", featuredSeries)}
-      ${renderRail("تازه‌های سایت", `${freshMovies}${freshSeries}`)}
-      ${renderRail("ترند", trending)}
-      ${renderRail("محبوب", popular)}
+      <div class="page-hero">
+        <div>
+          <p class="eyebrow">Cinema TV</p>
+          <h1>خانه</h1>
+        </div>
+        <button type="button" class="btn primary" data-tv-focusable data-action="open-remote">
+          ریموت مجازی
+        </button>
+      </div>
+      ${rails || `<div class="empty">محتوایی برای نمایش نیست.</div>`}
     </div>
   `;
 }

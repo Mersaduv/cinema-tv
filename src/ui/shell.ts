@@ -1,20 +1,24 @@
 import { APP_NAME } from "../config";
 import type { RouteName } from "../lib/router";
 import { navigate } from "../lib/router";
+import { icons } from "./icons";
 
-const NAV: Array<{ id: RouteName; label: string; hash: string }> = [
-  { id: "home", label: "خانه", hash: "#/home" },
-  { id: "movies", label: "فیلم‌ها", hash: "#/movies" },
-  { id: "series", label: "سریال‌ها", hash: "#/series" },
-  { id: "search", label: "جستجو", hash: "#/search" },
-  { id: "settings", label: "تنظیمات", hash: "#/settings" },
+const NAV: Array<{ id: RouteName; label: string; hash: string; icon: string }> = [
+  { id: "home", label: "خانه", hash: "#/home", icon: icons.home },
+  { id: "movies", label: "فیلم‌ها", hash: "#/movies", icon: icons.movies },
+  { id: "series", label: "سریال‌ها", hash: "#/series", icon: icons.series },
+  { id: "search", label: "جستجو", hash: "#/search", icon: icons.search },
+  { id: "settings", label: "تنظیمات", hash: "#/settings", icon: icons.settings },
 ];
 
 export function renderShell(active: RouteName, mainHtml: string): string {
   return `
     <div class="tv-app">
       <aside class="tv-sidebar" aria-label="منوی اصلی">
-        <div class="brand">${APP_NAME}</div>
+        <div class="brand">
+          <img class="brand-logo" src="./cinema_logo.png" alt="${APP_NAME}" />
+          <span class="brand-text">${APP_NAME}</span>
+        </div>
         <nav class="tv-nav">
           ${NAV.map(
             (item) => `
@@ -23,12 +27,13 @@ export function renderShell(active: RouteName, mainHtml: string): string {
                 class="nav-item ${item.id === active ? "active" : ""}"
                 data-tv-focusable
                 data-nav="${item.hash}"
-              >${item.label}</button>
+              ><span class="nav-icon">${item.icon}</span><span>${item.label}</span></button>
             `,
           ).join("")}
         </nav>
         <button type="button" class="remote-btn" data-tv-focusable data-action="open-remote">
-          ریموت
+          <span class="nav-icon">${icons.remote}</span>
+          <span>ریموت مجازی</span>
         </button>
       </aside>
       <main class="tv-main" id="tv-main">

@@ -57,6 +57,9 @@ export class CommandPoller {
       for (const event of json.data?.events || []) {
         if (this.seen.has(event.eventId)) continue;
         this.seen.add(event.eventId);
+        (
+          window as Window & { __cinemaMarkPaired?: () => void }
+        ).__cinemaMarkPaired?.();
         this.apply(event);
       }
     } catch (error) {

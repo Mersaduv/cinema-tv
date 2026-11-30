@@ -5,12 +5,15 @@ export type RouteName =
   | "search"
   | "settings"
   | "diag"
-  | "detail";
+  | "detail"
+  | "category";
 
 export type RouteState = {
   name: RouteName;
   slug?: string;
   kind?: "movie" | "series";
+  categoryId?: string;
+  title?: string;
 };
 
 type RouteListener = (route: RouteState) => void;
@@ -22,6 +25,24 @@ function parseHash(): RouteState {
   const [path, query = ""] = raw.split("?");
   const params = new URLSearchParams(query);
   const parts = path.split("/").filter(Boolean);
+
+  // Support movie.af-style: fa/home/category/latest-movies
+  const categoryIdx = parts.indexOf("category");
+  if (categoryIdx >= 0 && parts[categoryIdx + 1]) {
+    return {
+      name: "category",
+      categoryId: decodeURIComponent(parts[categoryIdx + 1]),
+      title: params.get("title") || undefined,
+    };
+  }
+
+  if (parts[0] === "category" && parts[1]) {
+    return {
+      name: "category",
+      categoryId: decodeURIComponent(parts[1]),
+      title: params.get("title") || undefined,
+    };
+  }
 
   if (parts[0] === "diag") return { name: "diag" };
   if (parts[0] === "movies") return { name: "movies" };

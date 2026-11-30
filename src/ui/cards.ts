@@ -1,3 +1,5 @@
+import { icons } from "./icons";
+
 export type CatalogCard = {
   id?: number | string;
   title?: string;
@@ -20,7 +22,9 @@ export function renderPosterCard(
   const title = item.title || item.name || "بدون عنوان";
   const slug = item.slug || String(item.id || "");
   const href =
-    kind === "movie" ? `#/movie/${encodeURIComponent(slug)}` : `#/series-detail/${encodeURIComponent(slug)}`;
+    kind === "movie"
+      ? `#/movie/${encodeURIComponent(slug)}`
+      : `#/series-detail/${encodeURIComponent(slug)}`;
   const poster = posterOf(item);
 
   return `
@@ -39,12 +43,38 @@ export function renderPosterCard(
   `;
 }
 
-export function renderRail(title: string, cardsHtml: string): string {
+export function renderRail(
+  title: string,
+  cardsHtml: string,
+  moreHref?: string,
+): string {
+  const hasCards = Boolean(cardsHtml && cardsHtml.trim());
+  if (!hasCards) return "";
+
+  const more = moreHref
+    ? `<button type="button" class="rail-more" data-tv-focusable data-nav="${escapeAttr(moreHref)}">
+         <span>مشاهده بیشتر</span>
+         ${icons.more}
+       </button>`
+    : "";
+
   return `
     <section class="rail">
-      <h2 class="rail-title">${escapeHtml(title)}</h2>
+      <div class="rail-head">
+        <h2 class="rail-title">${escapeHtml(title)}</h2>
+        ${more}
+      </div>
       <div class="rail-track">
-        ${cardsHtml || `<div class="empty">موردی نیست</div>`}
+        ${cardsHtml}
+        ${
+          moreHref
+            ? `<button type="button" class="poster-card rail-more-card" data-tv-focusable data-nav="${escapeAttr(moreHref)}">
+                 <div class="poster-thumb more-thumb">
+                   <span>مشاهده<br/>بیشتر</span>
+                 </div>
+               </button>`
+            : ""
+        }
       </div>
     </section>
   `;

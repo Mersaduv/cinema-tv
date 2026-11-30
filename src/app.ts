@@ -7,13 +7,27 @@ import {
   moveFocus,
 } from "./lib/focus";
 import { getRoute, navigate, onRouteChange, startRouter, type RouteState } from "./lib/router";
-import { renderCatalogScreen } from "./screens/catalog";
+import {
+  renderCatalogScreen,
+  renderCategoryScreen,
+} from "./screens/catalog";
 import { renderDetailScreen } from "./screens/detail";
 import { renderHomeScreen } from "./screens/home";
 import { bindSearchScreen, renderSearchScreen } from "./screens/search";
 import { renderSettingsScreen } from "./screens/settings";
 import { closePairingModal, openPairingModal } from "./ui/pairingModal";
 import { bindShellNavigation, renderShell } from "./ui/shell";
+
+let autoPairingOpened = false;
+
+function bindRemoteButtons(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-action="open-remote"]').forEach((el) => {
+    el.addEventListener("click", () => {
+      const host = root.querySelector<HTMLElement>("#modal-root");
+      if (host) void openPairingModal(host);
+    });
+  });
+}
 
 export async function mountApp(root: HTMLElement): Promise<void> {
   startRouter();
@@ -25,7 +39,9 @@ export async function mountApp(root: HTMLElement): Promise<void> {
     }
 
     let main = `<div class="muted">در حال بارگذاری...</div>`;
-    root.innerHTML = renderShell(route.name === "detail" ? "home" : route.name, main);
+    const shellActive =
+      route.name === "detail" || route.name === "category" ? "home" : route.name;
+    root.innerHTML = renderShell(shellActive, main);
 
     if (route.name === "home") {
       main = await renderHomeScreen();
@@ -33,6 +49,8 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       main = await renderCatalogScreen("movies");
     } else if (route.name === "series") {
       main = await renderCatalogScreen("series");
+    } else if (route.name === "category" && route.categoryId) {
+      main = await renderCategoryScreen(route.categoryId, route.title);
     } else if (route.name === "search") {
       main = renderSearchScreen();
     } else if (route.name === "settings") {
@@ -41,8 +59,9 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       main = await renderDetailScreen(route.kind, route.slug);
     }
 
-    root.innerHTML = renderShell(route.name === "detail" ? "home" : route.name, main);
+    root.innerHTML = renderShell(shellActive, main);
     bindShellNavigation(root);
+    bindRemoteButtons(root);
     if (route.name === "search") {
       bindSearchScreen(root);
     }
@@ -55,14 +74,17 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       });
     });
 
-    root.querySelectorAll<HTMLElement>('[data-action="open-remote"]').forEach((el) => {
-      el.addEventListener("click", () => {
-        const host = root.querySelector<HTMLElement>("#modal-root");
-        if (host) void openPairingModal(host);
-      });
-    });
-
     focusFirst(root);
+
+    if (route.name === "home" && !autoPairingOpened) {
+      autoPairingOpened = true;
+      const host = root.querySelector<HTMLElement>("#modal-root");
+      if (host) {
+        window.setTimeout(() => {
+          void openPairingModal(host);
+        }, 400);
+      }
+    }
   };
 
   onRouteChange((route) => {
@@ -86,7 +108,6 @@ export async function mountApp(root: HTMLElement): Promise<void> {
 
     const direction = directionFromKey(event);
     if (direction) {
-      // RTL: ArrowLeft moves focus visually left (already geometry-based).
       event.preventDefault();
       moveFocus(direction);
       return;
