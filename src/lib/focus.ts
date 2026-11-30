@@ -55,9 +55,25 @@ function center(el: HTMLElement): { x: number; y: number } {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
+function sameZone(a: HTMLElement, b: HTMLElement): boolean {
+  const za = a.getAttribute("data-tv-zone") || "";
+  const zb = b.getAttribute("data-tv-zone") || "";
+  return Boolean(za && zb && za === zb);
+}
+
+function sameRow(a: HTMLElement, b: HTMLElement): boolean {
+  const ra = a.getAttribute("data-tv-row") || "";
+  const rb = b.getAttribute("data-tv-row") || "";
+  if (ra && rb) return ra === rb;
+  // Fall back to geometry: roughly same horizontal band
+  const ca = center(a);
+  const cb = center(b);
+  return Math.abs(ca.y - cb.y) < 48;
+}
+
 /**
- * Spatial focus move for RTL TV shells.
- * Visual left/right follow on-screen geometry (not DOM order).
+ * Spatial focus for TV shells (visual left/right, not DOM/RTL order).
+ * Prefers same rail/row for left/right; same zone when possible.
  */
 export function moveFocus(direction: FocusDirection, root: ParentNode = document): HTMLElement | null {
   const items = listFocusables(root);
@@ -68,7 +84,8 @@ export function moveFocus(direction: FocusDirection, root: ParentNode = document
   if (!current) return null;
 
   if (!items.includes(document.activeElement as HTMLElement)) {
-    current.focus();
+    current.focus({ preventScroll: true });
+    current.dispatchEvent(new Event("tv-focus", { bubbles: true }));
     return current;
   }
 
@@ -86,25 +103,31 @@ export function moveFocus(direction: FocusDirection, root: ParentNode = document
     let secondary = 0;
     let valid = false;
 
-    if (direction === "left" && dx < -8) {
+    if (direction === "left" && dx < -12) {
       valid = true;
       primary = Math.abs(dx);
-      secondary = Math.abs(dy) * 2;
-    } else if (direction === "right" && dx > 8) {
+      secondary = Math.abs(dy) * (sameRow(current, candidate) ? 0.35 : 3.2);
+    } else if (direction === "right" && dx > 12) {
       valid = true;
       primary = Math.abs(dx);
-      secondary = Math.abs(dy) * 2;
-    } else if (direction === "up" && dy < -8) {
+      secondary = Math.abs(dy) * (sameRow(current, candidate) ? 0.35 : 3.2);
+    } else if (direction === "up" && dy < -12) {
       valid = true;
       primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2;
-    } else if (direction === "down" && dy > 8) {
+      secondary = Math.abs(dx) * (sameZone(current, candidate) ? 1.1 : 2.4);
+    } else if (direction === "down" && dy > 12) {
       valid = true;
       primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2;
+      secondary = Math.abs(dx) * (sameZone(current, candidate) ? 1.1 : 2.4);
     }
 
     if (!valid) continue;
+
+    // Prefer staying in the same rail for horizontal moves.
+    if ((direction === "left" || direction === "right") && sameRow(current, candidate)) {
+      primary *= 0.55;
+    }
+
     const score = primary + secondary;
     if (score < bestScore) {
       bestScore = score;
@@ -113,14 +136,19 @@ export function moveFocus(direction: FocusDirection, root: ParentNode = document
   }
 
   if (best) {
-    best.focus();
-    best.scrollIntoView({ block: "nearest", inline: "nearest" });
+    best.focus({ preventScroll: true });
+    // Keep focused card in view without hijacking focus logic.
+    best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    best.dispatchEvent(new Event("tv-focus", { bubbles: true }));
   }
 
   return best;
 }
 
 export function focusFirst(root: ParentNode = document): void {
-  const first = listFocusables(root)[0];
-  first?.focus();
+  const preferred =
+    listFocusables(root).find((el) => el.getAttribute("data-tv-autofocus") === "1") ||
+    listFocusables(root)[0];
+  preferred?.focus({ preventScroll: true });
+  preferred?.dispatchEvent(new Event("tv-focus", { bubbles: true }));
 }

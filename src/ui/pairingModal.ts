@@ -77,9 +77,9 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
         <p class="muted">در حال ساخت نشست...</p>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn danger" data-tv-focusable data-action="close">بستن</button>
-        <button type="button" class="btn" data-tv-focusable data-action="refresh">دریافت کد جدید</button>
-        <button type="button" class="btn primary" data-tv-focusable data-action="qr-full">QR تمام صفحه</button>
+        <button type="button" class="btn" data-tv-focusable data-action="close">بستن</button>
+        <button type="button" class="btn primary" data-tv-focusable data-action="refresh">دریافت کد جدید</button>
+        <button type="button" class="btn danger" data-tv-focusable data-action="qr-full">QR تمام صفحه</button>
       </div>
     </div>
   `;

@@ -1,4 +1,5 @@
 import { icons } from "./icons";
+import type { HeroCardMeta } from "./hero";
 
 export type CatalogCard = {
   id?: number | string;
@@ -7,38 +8,98 @@ export type CatalogCard = {
   slug?: string;
   poster_url?: string | null;
   poster?: string | null;
+  backdrop_url?: string | null;
   kind?: "movie" | "series";
   type?: string;
+  content_type?: string;
+  release_year?: number | null;
+  rating?: number | string | null;
+  filter_rating?: number | null;
+  has_dubbed_audio?: boolean;
+  has_dubbed?: boolean;
+  has_subtitle?: boolean;
+  genres?: Array<{ name?: string }> | string[];
+  details?: { genres?: string; rating?: number | string | null };
+  duration_label?: string;
+  age_rating?: string;
+  audio_languages?: string;
 };
 
 function posterOf(item: CatalogCard): string {
   return item.poster_url || item.poster || "";
 }
 
+function genreLine(item: CatalogCard): string {
+  if (item.details?.genres) return String(item.details.genres);
+  if (Array.isArray(item.genres)) {
+    return item.genres
+      .map((g) => (typeof g === "string" ? g : g?.name || ""))
+      .filter(Boolean)
+      .join(" - ");
+  }
+  return "";
+}
+
+function ratingOf(item: CatalogCard): string | number | null {
+  return item.rating ?? item.filter_rating ?? item.details?.rating ?? null;
+}
+
+function kindOf(item: CatalogCard, fallback: "movie" | "series"): "movie" | "series" {
+  const raw = item.kind || item.content_type || item.type || fallback;
+  return String(raw).includes("series") ? "series" : "movie";
+}
+
+export function cardMeta(item: CatalogCard, kind: "movie" | "series"): HeroCardMeta {
+  const resolved = kindOf(item, kind);
+  return {
+    title: item.title || item.name || "بدون عنوان",
+    kind: resolved,
+    poster: posterOf(item),
+    backdrop: item.backdrop_url || posterOf(item),
+    year: item.release_year ?? null,
+    rating: ratingOf(item),
+    genres: genreLine(item),
+    dubbed: Boolean(item.has_dubbed_audio || item.has_dubbed),
+    subtitle: Boolean(item.has_subtitle),
+    audio: item.audio_languages || undefined,
+    age: item.age_rating || undefined,
+    duration: item.duration_label || undefined,
+  };
+}
+
 export function renderPosterCard(
   item: CatalogCard,
   kind: "movie" | "series",
+  options?: { row?: string; autofocus?: boolean },
 ): string {
-  const title = item.title || item.name || "بدون عنوان";
+  const meta = cardMeta(item, kind);
   const slug = item.slug || String(item.id || "");
   const href =
-    kind === "movie"
+    meta.kind === "movie"
       ? `#/movie/${encodeURIComponent(slug)}`
       : `#/series-detail/${encodeURIComponent(slug)}`;
-  const poster = posterOf(item);
+  const poster = meta.poster || "";
+  const tags = [
+    meta.kind === "movie" ? "فیلم" : "سریال",
+    meta.dubbed ? "دوبله" : "",
+  ].filter(Boolean);
 
   return `
     <button
       type="button"
       class="poster-card"
       data-tv-focusable
+      data-tv-zone="rails"
+      data-tv-row="${escapeAttr(options?.row || "rail")}"
+      ${options?.autofocus ? 'data-tv-autofocus="1"' : ""}
       data-nav="${href}"
-      title="${escapeAttr(title)}"
+      data-card='${escapeAttr(JSON.stringify(meta))}'
+      title="${escapeAttr(meta.title || "")}"
     >
       <div class="poster-thumb" style="${poster ? `background-image:url('${escapeAttr(poster)}')` : ""}">
-        <span class="poster-tag">${kind === "movie" ? "فیلم" : "سریال"}</span>
+        <div class="poster-tags">${tags.map((t) => `<span class="poster-tag">${t}</span>`).join("")}</div>
       </div>
-      <div class="poster-title">${escapeHtml(title)}</div>
+      <div class="poster-title">${escapeHtml(meta.title || "")}</div>
     </button>
   `;
 }
@@ -47,19 +108,21 @@ export function renderRail(
   title: string,
   cardsHtml: string,
   moreHref?: string,
+  rowId?: string,
 ): string {
   const hasCards = Boolean(cardsHtml && cardsHtml.trim());
   if (!hasCards) return "";
 
+  const row = rowId || title;
   const more = moreHref
-    ? `<button type="button" class="rail-more" data-tv-focusable data-nav="${escapeAttr(moreHref)}">
-         <span>مشاهده بیشتر</span>
+    ? `<button type="button" class="rail-more" data-tv-focusable data-tv-zone="rails" data-tv-row="${escapeAttr(row)}" data-nav="${escapeAttr(moreHref)}">
+         <span>مشاهده همه</span>
          ${icons.more}
        </button>`
     : "";
 
   return `
-    <section class="rail">
+    <section class="rail" data-rail="${escapeAttr(row)}">
       <div class="rail-head">
         <h2 class="rail-title">${escapeHtml(title)}</h2>
         ${more}
@@ -68,9 +131,9 @@ export function renderRail(
         ${cardsHtml}
         ${
           moreHref
-            ? `<button type="button" class="poster-card rail-more-card" data-tv-focusable data-nav="${escapeAttr(moreHref)}">
+            ? `<button type="button" class="poster-card rail-more-card" data-tv-focusable data-tv-zone="rails" data-tv-row="${escapeAttr(row)}" data-nav="${escapeAttr(moreHref)}">
                  <div class="poster-thumb more-thumb">
-                   <span>مشاهده<br/>بیشتر</span>
+                   <span>مشاهده<br/>همه</span>
                  </div>
                </button>`
             : ""

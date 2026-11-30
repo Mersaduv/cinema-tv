@@ -15,6 +15,7 @@ import { renderDetailScreen } from "./screens/detail";
 import { renderHomeScreen } from "./screens/home";
 import { bindSearchScreen, renderSearchScreen } from "./screens/search";
 import { renderSettingsScreen } from "./screens/settings";
+import { bindHeroFocus } from "./ui/hero";
 import { closePairingModal, openPairingModal } from "./ui/pairingModal";
 import { bindShellNavigation, renderShell } from "./ui/shell";
 
@@ -62,6 +63,7 @@ export async function mountApp(root: HTMLElement): Promise<void> {
     root.innerHTML = renderShell(shellActive, main);
     bindShellNavigation(root);
     bindRemoteButtons(root);
+    bindHeroFocus(root);
     if (route.name === "search") {
       bindSearchScreen(root);
     }

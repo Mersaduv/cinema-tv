@@ -1,5 +1,6 @@
 import { apiGet } from "../lib/api";
-import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
+import { emptyHeroHtml, renderHeroFromMeta } from "../ui/hero";
+import { cardMeta, renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
 
 type Pool = { items?: CatalogCard[] };
 
@@ -12,10 +13,16 @@ type HomeCritical = {
   popular_movies?: Pool;
 };
 
-function cards(items: CatalogCard[] | undefined, kind: "movie" | "series"): string {
+function cards(
+  items: CatalogCard[] | undefined,
+  kind: "movie" | "series",
+  row: string,
+): string {
   return (items || [])
     .slice(0, 12)
-    .map((item) => renderPosterCard(item, kind))
+    .map((item, index) =>
+      renderPosterCard(item, kind, { row, autofocus: row === "fresh-movies" && index === 0 }),
+    )
     .join("");
 }
 
@@ -37,59 +44,62 @@ export async function renderHomeScreen(): Promise<string> {
   }
 
   const data = result.data;
-  const featuredMovies = cards(data.editorial_featured_movies?.items, "movie");
-  const featuredSeries = cards(data.editorial_featured_series?.items, "series");
-  const freshMovies = cards(data.site_fresh_movies?.items, "movie");
-  const freshSeries = cards(data.site_fresh_series?.items, "series");
-  const trending = cards(data.trending_movies?.items, "movie");
-  const popular = cards(data.popular_movies?.items, "movie");
+  const first =
+    data.site_fresh_movies?.items?.[0] ||
+    data.editorial_featured_movies?.items?.[0] ||
+    data.trending_movies?.items?.[0] ||
+    data.popular_movies?.items?.[0] ||
+    data.site_fresh_series?.items?.[0] ||
+    data.editorial_featured_series?.items?.[0];
+
+  const hero = first
+    ? renderHeroFromMeta(cardMeta(first, first.content_type === "series" ? "series" : "movie"))
+    : emptyHeroHtml();
 
   const rails = [
     renderRail(
-      "ویژه فیلم",
-      featuredMovies,
-      categoryHref("featured-movies", "ویژه فیلم"),
+      "محتوای ویژه — فیلم",
+      cards(data.editorial_featured_movies?.items, "movie", "featured-movies"),
+      categoryHref("featured-movies", "محتوای ویژه — فیلم"),
+      "featured-movies",
     ),
     renderRail(
-      "ویژه سریال",
-      featuredSeries,
-      categoryHref("featured-series", "ویژه سریال"),
+      "محتوای ویژه — سریال",
+      cards(data.editorial_featured_series?.items, "series", "featured-series"),
+      categoryHref("featured-series", "محتوای ویژه — سریال"),
+      "featured-series",
     ),
     renderRail(
-      "جدیدترین فیلم‌ها",
-      freshMovies,
-      categoryHref("latest-movies", "جدیدترین فیلم‌ها"),
+      "تازه‌های سینما — فیلم",
+      cards(data.site_fresh_movies?.items, "movie", "fresh-movies"),
+      categoryHref("latest-movies", "تازه‌های سینما — فیلم"),
+      "fresh-movies",
     ),
     renderRail(
-      "جدیدترین سریال‌ها",
-      freshSeries,
-      categoryHref("latest-series", "جدیدترین سریال‌ها"),
+      "تازه‌های سینما — سریال",
+      cards(data.site_fresh_series?.items, "series", "fresh-series"),
+      categoryHref("latest-series", "تازه‌های سینما — سریال"),
+      "fresh-series",
     ),
     renderRail(
-      "ترند",
-      trending,
-      categoryHref("trending-movies", "ترند"),
+      "ترندینگ",
+      cards(data.trending_movies?.items, "movie", "trending"),
+      categoryHref("trending-movies", "ترندینگ"),
+      "trending",
     ),
     renderRail(
-      "محبوب",
-      popular,
-      categoryHref("popular-movies", "محبوب"),
+      "محبوب در سینما",
+      cards(data.popular_movies?.items, "movie", "popular"),
+      categoryHref("popular-movies", "محبوب در سینما"),
+      "popular",
     ),
   ]
     .filter(Boolean)
     .join("");
 
   return `
-    <div class="page">
-      <div class="page-hero">
-        <div>
-          <p class="eyebrow">Cinema TV</p>
-          <h1>خانه</h1>
-        </div>
-        <button type="button" class="btn primary" data-tv-focusable data-action="open-remote">
-          ریموت مجازی
-        </button>
-      </div>
+    <div class="page home-page">
+      <div id="tv-hero-host">${hero}</div>
       ${rails || `<div class="empty">محتوایی برای نمایش نیست.</div>`}
     </div>
   `;

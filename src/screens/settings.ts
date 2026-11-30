@@ -11,7 +11,7 @@ export function renderSettingsScreen(): string {
         <div class="row"><span>User-Agent</span><span class="mono">${navigator.userAgent}</span></div>
       </div>
       <div class="actions">
-        <button type="button" class="btn primary" data-tv-focusable data-action="open-remote">ریموت مجازی</button>
+        <button type="button" class="btn danger" data-tv-focusable data-action="open-remote">ریموت</button>
         <button type="button" class="btn" data-tv-focusable data-nav="#/diag">صفحه Diagnostic</button>
       </div>
     </div>

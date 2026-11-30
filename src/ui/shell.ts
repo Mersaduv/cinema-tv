@@ -3,10 +3,11 @@ import type { RouteName } from "../lib/router";
 import { navigate } from "../lib/router";
 import { icons } from "./icons";
 
+/** Labels aligned with cinema-front TvSidebarNav */
 const NAV: Array<{ id: RouteName; label: string; hash: string; icon: string }> = [
   { id: "home", label: "خانه", hash: "#/home", icon: icons.home },
-  { id: "movies", label: "فیلم‌ها", hash: "#/movies", icon: icons.movies },
-  { id: "series", label: "سریال‌ها", hash: "#/series", icon: icons.series },
+  { id: "movies", label: "فیلم", hash: "#/movies", icon: icons.movies },
+  { id: "series", label: "سریال", hash: "#/series", icon: icons.series },
   { id: "search", label: "جستجو", hash: "#/search", icon: icons.search },
   { id: "settings", label: "تنظیمات", hash: "#/settings", icon: icons.settings },
 ];
@@ -26,14 +27,17 @@ export function renderShell(active: RouteName, mainHtml: string): string {
                 type="button"
                 class="nav-item ${item.id === active ? "active" : ""}"
                 data-tv-focusable
+                data-tv-zone="sidebar"
+                data-tv-row="sidebar"
                 data-nav="${item.hash}"
-              ><span class="nav-icon">${item.icon}</span><span>${item.label}</span></button>
+                title="${item.label}"
+              ><span class="nav-icon">${item.icon}</span><span class="nav-label">${item.label}</span></button>
             `,
           ).join("")}
         </nav>
-        <button type="button" class="remote-btn" data-tv-focusable data-action="open-remote">
+        <button type="button" class="remote-btn" data-tv-focusable data-tv-zone="sidebar" data-tv-row="sidebar" data-action="open-remote" title="ریموت">
           <span class="nav-icon">${icons.remote}</span>
-          <span>ریموت مجازی</span>
+          <span class="nav-label">ریموت</span>
         </button>
       </aside>
       <main class="tv-main" id="tv-main">

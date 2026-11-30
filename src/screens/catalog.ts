@@ -1,9 +1,12 @@
 import { apiGet } from "../lib/api";
-import { renderPosterCard, type CatalogCard } from "../ui/cards";
+import { emptyHeroHtml, renderHeroFromMeta } from "../ui/hero";
+import { cardMeta, renderPosterCard, type CatalogCard } from "../ui/cards";
 
 type ListPayload = {
   items?: CatalogCard[];
   data?: CatalogCard[];
+  movies?: CatalogCard[];
+  series?: CatalogCard[];
 };
 
 type CategoryDef = {
@@ -45,10 +48,16 @@ const CATEGORIES: Record<string, CategoryDef> = {
   },
 };
 
-function extractItems(payload: ListPayload | CatalogCard[] | undefined): CatalogCard[] {
+export function extractCatalogItems(
+  payload: ListPayload | CatalogCard[] | undefined,
+): CatalogCard[] {
   if (!payload) return [];
   if (Array.isArray(payload)) return payload;
-  return payload.items || payload.data || [];
+  if (Array.isArray(payload.items)) return payload.items;
+  if (Array.isArray(payload.movies)) return payload.movies;
+  if (Array.isArray(payload.series)) return payload.series;
+  if (Array.isArray(payload.data)) return payload.data;
+  return [];
 }
 
 export async function renderCatalogScreen(
@@ -58,9 +67,9 @@ export async function renderCatalogScreen(
     kind === "movies"
       ? "/movies?per_page=48&sort=created"
       : "/series?per_page=48&sort=created";
-  const title = kind === "movies" ? "فیلم‌ها" : "سریال‌ها";
+  const title = kind === "movies" ? "فیلم" : "سریال";
   const cardKind = kind === "movies" ? "movie" : "series";
-  return renderListPage(title, path, cardKind);
+  return renderListPage(title, path, cardKind, "catalog");
 }
 
 export async function renderCategoryScreen(
@@ -70,15 +79,16 @@ export async function renderCategoryScreen(
   const def = CATEGORIES[categoryId];
   if (!def) {
     return `<div class="state-box"><h1>دسته‌بندی</h1><p class="error">دسته «${categoryId}» پیدا نشد.</p>
-      <button type="button" class="btn" data-tv-focusable data-nav="#/home">بازگشت</button></div>`;
+      <button type="button" class="btn" data-tv-focusable data-tv-zone="sidebar" data-nav="#/home">بازگشت</button></div>`;
   }
-  return renderListPage(titleOverride || def.title, def.path, def.kind);
+  return renderListPage(titleOverride || def.title, def.path, def.kind, categoryId);
 }
 
 async function renderListPage(
   title: string,
   path: string,
   cardKind: "movie" | "series",
+  rowId: string,
 ): Promise<string> {
   const result = await apiGet<ListPayload | CatalogCard[]>(path);
 
@@ -86,20 +96,31 @@ async function renderListPage(
     return `<div class="state-box"><h1>${title}</h1><p class="error">${result.message}</p></div>`;
   }
 
-  const items = extractItems(result.data);
+  const items = extractCatalogItems(result.data);
+  const first = items[0];
+  const hero = first
+    ? renderHeroFromMeta(cardMeta(first, cardKind))
+    : emptyHeroHtml();
 
   return `
-    <div class="page">
+    <div class="page catalog-page">
       <div class="page-hero">
         <div>
-          <button type="button" class="linkish" data-tv-focusable data-nav="#/home">← خانه</button>
+          <button type="button" class="linkish" data-tv-focusable data-tv-zone="rails" data-tv-row="${rowId}" data-nav="#/home">← خانه</button>
           <h1>${title}</h1>
         </div>
       </div>
+      <div id="tv-hero-host">${hero}</div>
       <div class="poster-grid">
         ${
-          items.map((item) => renderPosterCard(item, cardKind)).join("") ||
-          `<div class="empty">موردی یافت نشد</div>`
+          items
+            .map((item, index) =>
+              renderPosterCard(item, cardKind, {
+                row: rowId,
+                autofocus: index === 0,
+              }),
+            )
+            .join("") || `<div class="empty">موردی یافت نشد</div>`
         }
       </div>
     </div>
