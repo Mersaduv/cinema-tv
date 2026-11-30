@@ -1,0 +1,22 @@
+{
+  "name": "cinema-tv",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "ws:spike": "node scripts/ws-echo-server.mjs",
+    "measure": "node scripts/measure-dist.mjs",
+    "test:spike": "node scripts/spike-selftest.mjs",
+    "phase1": "npm run build && npm run measure && npm run test:spike"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6",
+    "ws": "^8.23.1"
+  }
+}

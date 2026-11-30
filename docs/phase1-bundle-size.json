@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-11-30T06:58:08.386Z",
+  "totalBytes": 119276,
+  "jsBytes": 27095,
+  "cssBytes": 4735,
+  "files": [
+    {
+      "file": "assets/index-DjRcU6C2.js",
+      "bytes": 27095
+    },
+    {
+      "file": "assets/index-DjRcU6C2.js.map",
+      "bytes": 72422
+    },
+    {
+      "file": "assets/index-Dnii2p6D.css",
+      "bytes": 4735
+    },
+    {
+      "file": "favicon.svg",
+      "bytes": 9522
+    },
+    {
+      "file": "icons.svg",
+      "bytes": 5031
+    },
+    {
+      "file": "index.html",
+      "bytes": 471
+    }
+  ]
+}

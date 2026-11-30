@@ -1,0 +1,26 @@
+{
+  "generatedAt": "2026-11-30T06:54:31.252Z",
+  "results": [
+    {
+      "name": "websocket.connect",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "websocket.welcome",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "websocket.ping_pong",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "websocket.unauthorized_reject",
+      "ok": true,
+      "detail": "code=4001"
+    }
+  ],
+  "failed": 0
+}
