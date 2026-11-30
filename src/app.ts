@@ -2,6 +2,7 @@ import { renderDiagnostic } from "./diagnostic";
 import {
   directionFromKey,
   focusFirst,
+  invalidateFocusCache,
   isActivateKey,
   isBackKey,
   moveFocus,
@@ -61,9 +62,12 @@ export async function mountApp(root: HTMLElement): Promise<void> {
     }
 
     root.innerHTML = renderShell(shellActive, main);
+    invalidateFocusCache();
     bindShellNavigation(root);
     bindRemoteButtons(root);
-    bindHeroFocus(root);
+    if (route.name === "home") {
+      bindHeroFocus(root);
+    }
     if (route.name === "search") {
       bindSearchScreen(root);
     }
@@ -78,14 +82,11 @@ export async function mountApp(root: HTMLElement): Promise<void> {
 
     focusFirst(root);
 
-    if (route.name === "home" && !autoPairingOpened) {
+    // Show pairing modal immediately on first entry (no delay).
+    if (!autoPairingOpened) {
       autoPairingOpened = true;
       const host = root.querySelector<HTMLElement>("#modal-root");
-      if (host) {
-        window.setTimeout(() => {
-          void openPairingModal(host);
-        }, 400);
-      }
+      if (host) void openPairingModal(host);
     }
   };
 

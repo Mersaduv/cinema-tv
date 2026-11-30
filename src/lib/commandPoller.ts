@@ -17,27 +17,53 @@ type PollerOptions = {
   onStatus?: (line: string) => void;
 };
 
+/** Poll cadence — keep short; cache-backed queue makes this cheap. */
+const POLL_MS = 80;
+
+/**
+ * Fast poll loop for interim HTTP transport.
+ * - ~80ms cadence
+ * - never overlaps in-flight requests
+ * - applies keys immediately (no await between keys)
+ */
 export class CommandPoller {
   private timer: number | null = null;
   private seen = new Set<string>();
+  private inflight = false;
+  private stopped = true;
 
   constructor(private readonly options: PollerOptions) {}
 
   start(): void {
     this.stop();
-    this.timer = window.setInterval(() => {
-      void this.tick();
-    }, 700);
+    this.stopped = false;
+    const loop = () => {
+      if (this.stopped) return;
+      void this.tick().then(
+        () => {
+          if (this.stopped) return;
+          this.timer = window.setTimeout(loop, POLL_MS);
+        },
+        () => {
+          if (this.stopped) return;
+          this.timer = window.setTimeout(loop, POLL_MS);
+        },
+      );
+    };
+    loop();
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer !== null) {
-      window.clearInterval(this.timer);
+      window.clearTimeout(this.timer);
       this.timer = null;
     }
   }
 
   private async tick(): Promise<void> {
+    if (this.inflight) return;
+    this.inflight = true;
     try {
       const response = await fetch(
         `${API_BASE_URL}/tv/sessions/${encodeURIComponent(this.options.sessionId)}/commands`,
@@ -47,6 +73,7 @@ export class CommandPoller {
             Authorization: `Bearer ${this.options.tvToken}`,
             "X-Cinema-TV-Token": this.options.tvToken,
           },
+          cache: "no-store",
         },
       );
       const json = (await response.json()) as {
@@ -54,9 +81,15 @@ export class CommandPoller {
         data?: { events?: RemoteEvent[] };
       };
       if (!response.ok || !json.success) return;
-      for (const event of json.data?.events || []) {
+
+      const events = json.data?.events || [];
+      for (const event of events) {
         if (this.seen.has(event.eventId)) continue;
         this.seen.add(event.eventId);
+        if (this.seen.size > 400) {
+          // prevent unbounded growth
+          this.seen = new Set(Array.from(this.seen).slice(-200));
+        }
         (
           window as Window & { __cinemaMarkPaired?: () => void }
         ).__cinemaMarkPaired?.();
@@ -64,6 +97,8 @@ export class CommandPoller {
       }
     } catch (error) {
       this.options.onStatus?.(error instanceof Error ? error.message : "poll failed");
+    } finally {
+      this.inflight = false;
     }
   }
 
@@ -71,15 +106,17 @@ export class CommandPoller {
     if (event.type === "remote.key") {
       const key = String(event.payload.key || "").toUpperCase();
       if (key === "LEFT") moveFocus("left");
-      if (key === "RIGHT") moveFocus("right");
-      if (key === "UP") moveFocus("up");
-      if (key === "DOWN") moveFocus("down");
-      if (key === "OK") {
-        const active = document.activeElement as HTMLElement | null;
+      else if (key === "RIGHT") moveFocus("right");
+      else if (key === "UP") moveFocus("up");
+      else if (key === "DOWN") moveFocus("down");
+      else if (key === "OK") {
+        const active =
+          document.querySelector<HTMLElement>(`.is-focused`) ||
+          (document.activeElement as HTMLElement | null);
         active?.click();
-      }
-      if (key === "HOME") navigate("home");
-      if (key === "BACK") {
+      } else if (key === "HOME") {
+        navigate("home");
+      } else if (key === "BACK") {
         const modal = document.querySelector(".modal-overlay");
         if (modal) {
           (modal.querySelector('[data-action="close"]') as HTMLElement | null)?.click();
@@ -104,7 +141,6 @@ export class CommandPoller {
     }
 
     if (event.type === "remote.media") {
-      // Player lives in cinema-front /watch for now — broadcast for local handlers.
       window.dispatchEvent(
         new CustomEvent("cinema-remote-media", { detail: event.payload }),
       );

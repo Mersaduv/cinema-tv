@@ -1,4 +1,3 @@
-import { icons } from "./icons";
 import type { HeroCardMeta } from "./hero";
 
 export type CatalogCard = {
@@ -88,6 +87,7 @@ export function renderPosterCard(
     <button
       type="button"
       class="poster-card"
+      tabindex="0"
       data-tv-focusable
       data-tv-zone="rails"
       data-tv-row="${escapeAttr(options?.row || "rail")}"
@@ -104,6 +104,29 @@ export function renderPosterCard(
   `;
 }
 
+/** End-of-rail "view more" card — matches tv.movie.af style (dots + label under card). */
+export function renderMoreCard(moreHref: string, row: string): string {
+  return `
+    <button
+      type="button"
+      class="poster-card rail-more-card"
+      tabindex="0"
+      data-tv-focusable
+      data-tv-zone="rails"
+      data-tv-row="${escapeAttr(row)}"
+      data-nav="${escapeAttr(moreHref)}"
+      title="مشاهده بیشتر"
+    >
+      <div class="poster-thumb more-thumb">
+        <span class="more-dots" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </span>
+      </div>
+      <div class="poster-title">مشاهده بیشتر</div>
+    </button>
+  `;
+}
+
 export function renderRail(
   title: string,
   cardsHtml: string,
@@ -114,30 +137,15 @@ export function renderRail(
   if (!hasCards) return "";
 
   const row = rowId || title;
-  const more = moreHref
-    ? `<button type="button" class="rail-more" data-tv-focusable data-tv-zone="rails" data-tv-row="${escapeAttr(row)}" data-nav="${escapeAttr(moreHref)}">
-         <span>مشاهده همه</span>
-         ${icons.more}
-       </button>`
-    : "";
 
   return `
     <section class="rail" data-rail="${escapeAttr(row)}">
       <div class="rail-head">
         <h2 class="rail-title">${escapeHtml(title)}</h2>
-        ${more}
       </div>
       <div class="rail-track">
         ${cardsHtml}
-        ${
-          moreHref
-            ? `<button type="button" class="poster-card rail-more-card" data-tv-focusable data-tv-zone="rails" data-tv-row="${escapeAttr(row)}" data-nav="${escapeAttr(moreHref)}">
-                 <div class="poster-thumb more-thumb">
-                   <span>مشاهده<br/>همه</span>
-                 </div>
-               </button>`
-            : ""
-        }
+        ${moreHref ? renderMoreCard(moreHref, row) : ""}
       </div>
     </section>
   `;

@@ -1,6 +1,5 @@
 import { apiGet } from "../lib/api";
-import { emptyHeroHtml, renderHeroFromMeta } from "../ui/hero";
-import { cardMeta, renderPosterCard, type CatalogCard } from "../ui/cards";
+import { renderPosterCard, type CatalogCard } from "../ui/cards";
 
 type ListPayload = {
   items?: CatalogCard[];
@@ -97,20 +96,13 @@ async function renderListPage(
   }
 
   const items = extractCatalogItems(result.data);
-  const first = items[0];
-  const hero = first
-    ? renderHeroFromMeta(cardMeta(first, cardKind))
-    : emptyHeroHtml();
 
+  // No preview hero/slideshow on catalog pages — hero lives on home only.
   return `
     <div class="page catalog-page">
-      <div class="page-hero">
-        <div>
-          <button type="button" class="linkish" data-tv-focusable data-tv-zone="rails" data-tv-row="${rowId}" data-nav="#/home">← خانه</button>
-          <h1>${title}</h1>
-        </div>
+      <div class="catalog-head">
+        <h1>${title}</h1>
       </div>
-      <div id="tv-hero-host">${hero}</div>
       <div class="poster-grid">
         ${
           items
