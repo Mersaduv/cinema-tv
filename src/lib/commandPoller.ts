@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../config";
-import { moveFocus } from "./focus";
+import { getFocusedElement, moveFocus } from "./focus";
 import { navigate } from "./router";
 
 export type RemoteEvent = {
@@ -111,6 +111,7 @@ export class CommandPoller {
       else if (key === "DOWN") moveFocus("down");
       else if (key === "OK") {
         const active =
+          getFocusedElement() ||
           document.querySelector<HTMLElement>(`.is-focused`) ||
           (document.activeElement as HTMLElement | null);
         active?.click();

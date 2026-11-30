@@ -77,9 +77,9 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
         <p class="muted">در حال ساخت نشست...</p>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn" data-tv-focusable data-action="close">بستن</button>
-        <button type="button" class="btn primary" data-tv-focusable data-action="refresh">دریافت کد جدید</button>
-        <button type="button" class="btn danger" data-tv-focusable data-action="qr-full">QR تمام صفحه</button>
+        <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close">بستن</button>
+        <button type="button" class="btn primary" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="refresh">دریافت کد جدید</button>
+        <button type="button" class="btn danger" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="qr-full">QR تمام صفحه</button>
       </div>
     </div>
   `;
@@ -115,7 +115,7 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
         </div>
         <div class="pairing-meta">
           <label>لینک ریموت</label>
-          <input class="mono" readonly value="${session.remoteUrl}" data-tv-focusable />
+          <input class="mono" readonly value="${session.remoteUrl}" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-link" />
           <label>کد اتصال</label>
           <div class="code-box">${toFaDigits(session.pairingCode)}</div>
           <p class="muted">این کد را در ریموت گوشی وارد کنید</p>
@@ -150,7 +150,7 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
         <p class="error">${result.message || "ساخت نشست ناموفق بود"}</p>
         <p class="muted">کد وضعیت: ${result.status || 0}</p>
         <p class="muted">اگر از پورت ۵۱۷۴ باز کرده‌اید، API باید روی :۸۰۰۶ در دسترس باشد.</p>
-        <button type="button" class="btn primary" data-tv-focusable data-action="retry">تلاش دوباره</button>
+        <button type="button" class="btn primary" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-retry" data-action="retry">تلاش دوباره</button>
       `;
       return;
     }

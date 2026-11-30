@@ -78,7 +78,7 @@ export async function renderCategoryScreen(
   const def = CATEGORIES[categoryId];
   if (!def) {
     return `<div class="state-box"><h1>دسته‌بندی</h1><p class="error">دسته «${categoryId}» پیدا نشد.</p>
-      <button type="button" class="btn" data-tv-focusable data-tv-zone="sidebar" data-nav="#/home">بازگشت</button></div>`;
+      <button type="button" class="btn" data-tv-focusable data-tv-zone="rails" data-tv-row="catalog-back" data-nav="#/home">بازگشت</button></div>`;
   }
   return renderListPage(titleOverride || def.title, def.path, def.kind, categoryId);
 }

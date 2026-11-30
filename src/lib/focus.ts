@@ -51,6 +51,8 @@ let cacheItems: FocusItem[] = [];
 let cacheStamp = 0;
 let focusedEl: HTMLElement | null = null;
 
+const LINE_Y = 56;
+
 function isVisibleFast(el: HTMLElement): boolean {
   if (el.hasAttribute("disabled") || el.getAttribute("aria-hidden") === "true") {
     return false;
@@ -73,7 +75,7 @@ function buildCache(root: ParentNode): FocusItem[] {
       x: rect.left + rect.width / 2,
       y: rect.top + rect.height / 2,
       row: el.getAttribute("data-tv-row") || `auto-${i}`,
-      zone: el.getAttribute("data-tv-zone") || "",
+      zone: el.getAttribute("data-tv-zone") || "rails",
       index: i,
     });
   }
@@ -125,7 +127,6 @@ function applyFocused(el: HTMLElement, root: ParentNode = document): void {
     if (node !== el) node.removeAttribute("aria-current");
   });
   el.focus({ preventScroll: true });
-  // Instant scroll into view (vertical page + horizontal rail).
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
   el.dispatchEvent(new Event("tv-focus", { bubbles: true }));
 }
@@ -134,9 +135,14 @@ export function getFocusedElement(): HTMLElement | null {
   return focusedEl;
 }
 
-const LINE_Y = 56;
+function zoneOf(item: FocusItem): string {
+  return item.zone || "rails";
+}
 
-/** Same logical row + same visual line (handles RTL rails + wrapped grids). */
+function inZone(items: FocusItem[], zone: string): FocusItem[] {
+  return items.filter((i) => zoneOf(i) === zone);
+}
+
 function linePeers(items: FocusItem[], from: FocusItem): FocusItem[] {
   return items
     .filter((i) => i.row === from.row && Math.abs(i.y - from.y) < LINE_Y)
@@ -157,12 +163,40 @@ function pickClosestX(peers: FocusItem[], targetX: number): FocusItem | null {
   return best;
 }
 
-/** Next/prev visual line — prefers named rail rows, then wrapped lines in a grid. */
-function stepVertical(items: FocusItem[], from: FocusItem, direction: "up" | "down"): FocusItem | null {
+function pickClosestY(peers: FocusItem[], targetY: number): FocusItem | null {
+  if (!peers.length) return null;
+  let best = peers[0]!;
+  let bestDist = Math.abs(best.y - targetY);
+  for (let i = 1; i < peers.length; i++) {
+    const d = Math.abs(peers[i]!.y - targetY);
+    if (d < bestDist) {
+      best = peers[i]!;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+/** Strict vertical step inside one zone only (sidebar never leaks to rails). */
+function stepVerticalInZone(
+  zoneItems: FocusItem[],
+  from: FocusItem,
+  direction: "up" | "down",
+): FocusItem | null {
   const dir = direction === "down" ? 1 : -1;
+
+  // Prefer DOM/index order for single-column zones (sidebar).
+  const byY = [...zoneItems].sort((a, b) => a.y - b.y || a.index - b.index);
+  const at = byY.findIndex((i) => i.el === from.el);
+  if (at >= 0) {
+    const next = byY[at + dir];
+    if (next) return next;
+  }
+
+  // Multi-row rails / grids inside the same zone.
   const rowOrder: string[] = [];
   const rowY = new Map<string, number>();
-  for (const item of items) {
+  for (const item of zoneItems) {
     if (!rowY.has(item.row)) {
       rowY.set(item.row, item.y);
       rowOrder.push(item.row);
@@ -176,19 +210,17 @@ function stepVertical(items: FocusItem[], from: FocusItem, direction: "up" | "do
   if (rowAt >= 0) {
     const targetRow = rowOrder[rowAt + dir];
     if (targetRow) {
-      const peers = items
+      const peers = zoneItems
         .filter((i) => i.row === targetRow)
         .sort((a, b) => a.x - b.x || a.index - b.index);
-      // Prefer first visual line of that rail (top-most).
       const topY = Math.min(...peers.map((p) => p.y));
       const line = peers.filter((p) => Math.abs(p.y - topY) < LINE_Y);
-      const hit = pickClosestX(line.length ? line : peers, from.x);
-      if (hit) return hit;
+      return pickClosestX(line.length ? line : peers, from.x);
     }
   }
 
-  // Wrapped grid: stay in same row id, move to next Y band.
-  const sameRow = items
+  // Wrapped grid bands within same row id.
+  const sameRow = zoneItems
     .filter((i) => i.row === from.row)
     .sort((a, b) => a.y - b.y || a.x - b.x);
   const bands: FocusItem[][] = [];
@@ -203,14 +235,135 @@ function stepVertical(items: FocusItem[], from: FocusItem, direction: "up" | "do
     if (targetBand) return pickClosestX(targetBand, from.x);
   }
 
-  return spatialFallback(items, from, direction);
+  return null;
+}
+
+function spatialInZone(
+  zoneItems: FocusItem[],
+  from: FocusItem,
+  direction: FocusDirection,
+): FocusItem | null {
+  let best: FocusItem | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const candidate of zoneItems) {
+    if (candidate.el === from.el) continue;
+    const dx = candidate.x - from.x;
+    const dy = candidate.y - from.y;
+    let valid = false;
+    let primary = 0;
+    let secondary = 0;
+
+    if (direction === "left" && dx < -8) {
+      valid = true;
+      primary = Math.abs(dx);
+      secondary = Math.abs(dy) * 3;
+    } else if (direction === "right" && dx > 8) {
+      valid = true;
+      primary = Math.abs(dx);
+      secondary = Math.abs(dy) * 3;
+    } else if (direction === "up" && dy < -8) {
+      valid = true;
+      primary = Math.abs(dy);
+      secondary = Math.abs(dx) * 2;
+    } else if (direction === "down" && dy > 8) {
+      valid = true;
+      primary = Math.abs(dy);
+      secondary = Math.abs(dx) * 2;
+    }
+
+    if (!valid) continue;
+    const score = primary + secondary;
+    if (score < bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 /**
- * Option-based navigation:
- * - left/right: adjacent option on the same visual line
- * - up/down: next rail / next grid line, keep column
- * Always paints .is-focused (TV browsers often skip :focus-visible).
+ * Zone rules (RTL: sidebar right, content left):
+ * - modal: never leave until closed
+ * - sidebar: UP/DOWN stay; LEFT → content; RIGHT stay
+ * - content: UP/DOWN/LEFT stay; RIGHT → sidebar (only when no more peers)
+ * Vertical moves never cross sidebar ↔ content.
+ */
+function resolveMove(
+  items: FocusItem[],
+  from: FocusItem,
+  direction: FocusDirection,
+): FocusItem | null {
+  const zone = zoneOf(from);
+  const sameZone = inZone(items, zone);
+  const contentZones = items.filter((i) => {
+    const z = zoneOf(i);
+    return z !== "sidebar" && z !== "modal";
+  });
+  const sidebar = inZone(items, "sidebar");
+
+  if (zone === "modal") {
+    if (direction === "up" || direction === "down") {
+      return (
+        stepVerticalInZone(sameZone, from, direction) ||
+        spatialInZone(sameZone, from, direction)
+      );
+    }
+    const peers = linePeers(sameZone, from);
+    const at = peers.findIndex((p) => p.el === from.el);
+    if (at >= 0) {
+      const step = direction === "right" ? 1 : -1;
+      const along = peers[at + step];
+      if (along) return along;
+    }
+    return spatialInZone(sameZone, from, direction);
+  }
+
+  if (zone === "sidebar") {
+    if (direction === "up" || direction === "down") {
+      return (
+        stepVerticalInZone(sameZone, from, direction) ||
+        spatialInZone(sameZone, from, direction)
+      );
+    }
+    if (direction === "right") {
+      return spatialInZone(sameZone, from, direction);
+    }
+    // LEFT → content (ignore modal/sidebar).
+    if (contentZones.length) {
+      return pickClosestY(contentZones, from.y) || contentZones[0]!;
+    }
+    return null;
+  }
+
+  // Content / rails
+  const pool = sameZone.length ? sameZone : contentZones;
+
+  if (direction === "up" || direction === "down") {
+    return stepVerticalInZone(pool, from, direction) || spatialInZone(pool, from, direction);
+  }
+
+  if (direction === "left" || direction === "right") {
+    const peers = linePeers(pool, from);
+    const at = peers.findIndex((p) => p.el === from.el);
+    if (at >= 0) {
+      const step = direction === "right" ? 1 : -1;
+      const along = peers[at + step];
+      if (along) return along;
+    }
+
+    if (direction === "right" && sidebar.length) {
+      return pickClosestY(sidebar, from.y) || sidebar[0]!;
+    }
+
+    return spatialInZone(pool, from, direction);
+  }
+
+  return null;
+}
+
+/**
+ * Option + zone navigation with explicit .is-focused class.
  */
 export function moveFocus(direction: FocusDirection, root: ParentNode = document): HTMLElement | null {
   const items = getItems(root);
@@ -232,20 +385,7 @@ export function moveFocus(direction: FocusDirection, root: ParentNode = document
     return currentItem.el;
   }
 
-  let next: FocusItem | null = null;
-
-  if (direction === "left" || direction === "right") {
-    const peers = linePeers(items, currentItem);
-    const at = peers.findIndex((p) => p.el === currentItem.el);
-    if (at >= 0) {
-      const step = direction === "right" ? 1 : -1;
-      next = peers[at + step] || null;
-    }
-    if (!next) next = spatialFallback(items, currentItem, direction);
-  } else {
-    next = stepVertical(items, currentItem, direction);
-  }
-
+  const next = resolveMove(items, currentItem, direction);
   if (next) {
     applyFocused(next.el, root);
     return next.el;
@@ -255,55 +395,12 @@ export function moveFocus(direction: FocusDirection, root: ParentNode = document
   return currentItem.el;
 }
 
-function spatialFallback(
-  items: FocusItem[],
-  from: FocusItem,
-  direction: FocusDirection,
-): FocusItem | null {
-  let best: FocusItem | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  for (const candidate of items) {
-    if (candidate.el === from.el) continue;
-    const dx = candidate.x - from.x;
-    const dy = candidate.y - from.y;
-    let valid = false;
-    let primary = 0;
-    let secondary = 0;
-
-    if (direction === "left" && dx < -12) {
-      valid = true;
-      primary = Math.abs(dx);
-      secondary = Math.abs(dy) * 3;
-    } else if (direction === "right" && dx > 12) {
-      valid = true;
-      primary = Math.abs(dx);
-      secondary = Math.abs(dy) * 3;
-    } else if (direction === "up" && dy < -12) {
-      valid = true;
-      primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2;
-    } else if (direction === "down" && dy > 12) {
-      valid = true;
-      primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2;
-    }
-
-    if (!valid) continue;
-    const score = primary + secondary;
-    if (score < bestScore) {
-      bestScore = score;
-      best = candidate;
-    }
-  }
-  return best;
-}
-
 export function focusFirst(root: ParentNode = document): void {
   invalidateFocusCache();
   const items = getItems(root);
   const preferred =
     items.find((i) => i.el.getAttribute("data-tv-autofocus") === "1")?.el ||
+    items.find((i) => i.zone !== "sidebar")?.el ||
     items[0]?.el;
   if (preferred) applyFocused(preferred, root);
 }
