@@ -24,10 +24,8 @@ type PollerOptions = {
   onPaired?: () => void;
 };
 
-/** When WS is healthy — quiet safety net for HTTP-only phones. */
-const POLL_MS_WS_UP = 2500;
-/** When WS is down — still calm vs old 50ms spam (CORS preflight doubles traffic). */
-const POLL_MS_WS_DOWN = 600;
+/** HTTP fallback only while WS is down (movie.af uses WS/DataChannel, not poll). */
+const POLL_MS_WS_DOWN = 450;
 
 /**
  * HTTP command pull.
@@ -39,8 +37,6 @@ export class CommandPoller {
   private inflight = false;
   private stopped = true;
   private pairedNotified = false;
-  private intervalMs = POLL_MS_WS_DOWN;
-
   constructor(private readonly options: PollerOptions) {}
 
   private notifyPaired(): void {
@@ -57,21 +53,15 @@ export class CommandPoller {
       void this.tick().then(
         () => {
           if (this.stopped) return;
-          this.timer = window.setTimeout(loop, this.intervalMs);
+          this.timer = window.setTimeout(loop, POLL_MS_WS_DOWN);
         },
         () => {
           if (this.stopped) return;
-          this.timer = window.setTimeout(loop, this.intervalMs);
+          this.timer = window.setTimeout(loop, POLL_MS_WS_DOWN);
         },
       );
     };
     loop();
-  }
-
-  /** WS connected → slow poll only. */
-  setRealtimeMode(up: boolean): void {
-    this.intervalMs = up ? POLL_MS_WS_UP : POLL_MS_WS_DOWN;
-    if (this.stopped) this.start();
   }
 
   pause(): void {
@@ -79,7 +69,6 @@ export class CommandPoller {
   }
 
   resumeFallback(): void {
-    this.intervalMs = POLL_MS_WS_DOWN;
     if (this.stopped) this.start();
   }
 

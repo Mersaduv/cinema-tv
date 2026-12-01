@@ -95,24 +95,24 @@ function startTransports(sessionId: string, tvToken: string): void {
     },
   });
 
-  // Hybrid: WS for instant keys + slow HTTP pull so HTTP-only phones still work
-  // (pausing poll entirely broke directions when phone WS join failed).
+  // movie.af path: WS is primary (instant). HTTP poll only while WS is down.
   remoteSocket = new RemoteSocket({
     sessionId,
     tvToken,
     onPaired: onPairedUi,
     onEvents: (events) => {
+      // Apply immediately on the WS turn — no rAF / debounce.
       for (const event of events) poller?.applyEvent(event);
     },
     onRealtimeUp: () => {
-      poller?.setRealtimeMode(true);
+      poller?.pause();
     },
     onRealtimeDown: () => {
-      poller?.setRealtimeMode(false);
+      poller?.resumeFallback();
     },
   });
+  // Start fallback immediately; pause as soon as WS opens.
   poller.start();
-  poller.setRealtimeMode(false);
   void remoteSocket.start();
 
   const publish = () => {
