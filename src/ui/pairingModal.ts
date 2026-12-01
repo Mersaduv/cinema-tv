@@ -245,11 +245,17 @@ function showConnected(overlay: HTMLElement): void {
   if (actions) {
     actions.innerHTML = defaultModalActionsHtml({ connected: true });
   }
+  // Connected modal owns the remote until user picks ادامه / کد جدید.
   invalidateFocusCache();
-  if (!already) {
-    const cont = overlay.querySelector<HTMLElement>('[data-action="close"]');
-    if (cont) focusElement(cont);
-    else focusFirst(overlay);
+  const cont = overlay.querySelector<HTMLElement>('[data-action="close"]');
+  const refresh = overlay.querySelector<HTMLElement>('[data-action="refresh"]');
+  if (cont) {
+    // Prefer ادامه; keep autofocus marker so moveFocus stays in-modal.
+    cont.setAttribute("data-tv-autofocus", "1");
+    refresh?.removeAttribute("data-tv-autofocus");
+    focusElement(cont, overlay);
+  } else {
+    focusFirst(overlay);
   }
 }
 

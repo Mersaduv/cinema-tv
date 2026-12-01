@@ -196,7 +196,12 @@ function actionBtn(
   action: string,
   label: string,
   icon: string,
-  options?: { primary?: boolean; autofocus?: boolean; extraClass?: string },
+  options?: {
+    primary?: boolean;
+    autofocus?: boolean;
+    extraClass?: string;
+    row?: string;
+  },
 ): string {
   const cls = [
     "detail-action",
@@ -205,13 +210,14 @@ function actionBtn(
   ]
     .filter(Boolean)
     .join(" ");
+  const row = options?.row || `detail-action-${action}`;
   return `
     <button
       type="button"
       class="${cls}"
       data-tv-focusable
       data-tv-zone="detail"
-      data-tv-row="detail-actions"
+      data-tv-row="${row}"
       ${options?.autofocus ? 'data-tv-autofocus="1"' : ""}
       data-detail-action="${action}"
     >
@@ -386,17 +392,24 @@ export async function renderDetailScreen(
     .join('<span class="detail-meta-dot">·</span>');
 
   const actions = [
-    actionBtn("play", "پخش", icons.play, { primary: true, autofocus: true }),
+    actionBtn("play", "پخش", icons.play, {
+      primary: true,
+      autofocus: true,
+      row: "detail-action-0",
+    }),
     kind === "series"
       ? actionBtn(
           "seasons",
           seasonCount > 0 ? `فصل‌ها ${toFa(String(seasonCount))}` : "فصل‌ها",
           icons.seasons,
+          { row: "detail-action-1" },
         )
       : "",
-    trailer ? actionBtn("trailer", "تریلر", icons.trailer) : "",
-    actionBtn("info", "اطلاعات بیشتر", icons.info),
-    actionBtn("comments", "دیدگاه‌ها", icons.comments),
+    trailer
+      ? actionBtn("trailer", "تریلر", icons.trailer, { row: "detail-action-2" })
+      : "",
+    actionBtn("info", "اطلاعات بیشتر", icons.info, { row: "detail-action-3" }),
+    actionBtn("comments", "دیدگاه‌ها", icons.comments, { row: "detail-action-4" }),
   ]
     .filter(Boolean)
     .join("");
@@ -446,7 +459,7 @@ export async function renderDetailScreen(
             type="button"
             class="detail-back"
             data-tv-focusable
-            data-tv-zone="detail"
+            data-tv-zone="detail-back"
             data-tv-row="detail-back"
             data-detail-action="back"
           >${icons.back}<span>بازگشت</span></button>
@@ -465,7 +478,7 @@ export async function renderDetailScreen(
             class="detail-chevron"
             data-tv-focusable
             data-tv-zone="detail"
-            data-tv-row="detail-actions"
+            data-tv-row="detail-chevron"
             data-detail-action="scroll-similar"
             title="مشابه"
           >${icons.chevronDown}</button>
@@ -481,7 +494,7 @@ export async function renderDetailScreen(
           type="button"
           class="detail-back"
           data-tv-focusable
-          data-tv-zone="detail"
+          data-tv-zone="detail-back"
           data-tv-row="detail-back"
           data-detail-action="info-back"
         >${icons.back}<span>بازگشت</span></button>

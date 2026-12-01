@@ -57,9 +57,37 @@ function isVisibleFast(el: HTMLElement): boolean {
   if (el.hasAttribute("disabled") || el.getAttribute("aria-hidden") === "true") {
     return false;
   }
+  if (el.hidden || el.closest("[hidden]")) return false;
   const style = el.style;
   if (style.display === "none" || style.visibility === "hidden") return false;
   return el.getClientRects().length > 0;
+}
+
+/**
+ * Topmost open modal/sheet/player owns focus exclusively.
+ * Background rails/sidebar must not receive remote focus while it is open.
+ */
+export function getActiveOverlay(): HTMLElement | null {
+  const overlays = document.querySelectorAll<HTMLElement>(".modal-overlay");
+  for (let i = overlays.length - 1; i >= 0; i--) {
+    const overlay = overlays[i]!;
+    if (!overlay.isConnected || overlay.hidden) continue;
+    if (!isVisibleFast(overlay)) continue;
+    return overlay;
+  }
+  return null;
+}
+
+function resolveScope(root: ParentNode): ParentNode {
+  // Callers that already pass an overlay keep that scope.
+  if (root instanceof HTMLElement && root.classList.contains("modal-overlay")) {
+    return root;
+  }
+  if (root !== document && root !== document.body) {
+    const overlay = getActiveOverlay();
+    return overlay || root;
+  }
+  return getActiveOverlay() || root;
 }
 
 function buildCache(root: ParentNode): FocusItem[] {
@@ -88,25 +116,28 @@ export function invalidateFocusCache(): void {
   cacheStamp = 0;
 }
 
-function getItems(root: ParentNode): FocusItem[] {
-  const now = performance.now();
-  // Hot remote path: reuse cache longer; only remeasure the focused node.
-  if (cacheRoot === root && cacheItems.length && now - cacheStamp < 140) {
-    if (focusedEl) {
-      for (let i = 0; i < cacheItems.length; i++) {
-        const item = cacheItems[i]!;
-        if (item.el === focusedEl) {
-          const rect = item.el.getBoundingClientRect();
-          item.x = rect.left + rect.width / 2;
-          item.y = rect.top + rect.height / 2;
-          break;
-        }
-      }
-    }
-    return cacheItems;
+function refreshGeometry(items: FocusItem[]): void {
+  for (const item of items) {
+    const rect = item.el.getBoundingClientRect();
+    item.x = rect.left + rect.width / 2;
+    item.y = rect.top + rect.height / 2;
   }
-  cacheRoot = root;
-  cacheItems = buildCache(root);
+}
+
+function getItems(root: ParentNode): FocusItem[] {
+  const scope = resolveScope(root);
+  const now = performance.now();
+  // Reuse node list briefly, but ALWAYS refresh geometry — stale coords break detail-back.
+  if (cacheRoot === scope && cacheItems.length && now - cacheStamp < 120) {
+    // Drop nodes that disappeared / hid since last build.
+    cacheItems = cacheItems.filter((item) => item.el.isConnected && isVisibleFast(item.el));
+    if (cacheItems.length) {
+      refreshGeometry(cacheItems);
+      return cacheItems;
+    }
+  }
+  cacheRoot = scope;
+  cacheItems = buildCache(scope);
   cacheStamp = now;
   return cacheItems;
 }
@@ -162,7 +193,6 @@ function applyFocused(el: HTMLElement, root: ParentNode = document): void {
     el.focus({ preventScroll: true });
     return;
   }
-  // Prefer O(1) clear of previous focus over full-document querySelectorAll.
   if (focusedEl) {
     focusedEl.classList.remove(FOCUSED_CLASS);
     focusedEl.removeAttribute("aria-current");
@@ -223,8 +253,33 @@ function pickClosestY(peers: FocusItem[], targetY: number): FocusItem | null {
   return best;
 }
 
+/** Top-most detail action (پخش) — preferred landing from back button Down. */
+function pickTopDetailAction(detail: FocusItem[]): FocusItem | null {
+  if (!detail.length) return null;
+  const preferred = detail.find(
+    (i) =>
+      i.el.getAttribute("data-detail-action") === "play" ||
+      i.el.getAttribute("data-tv-autofocus") === "1",
+  );
+  if (preferred) return preferred;
+  const byY = [...detail].sort((a, b) => a.y - b.y || a.index - b.index);
+  return byY[0] || null;
+}
+
+/** Bottom-most detail control before rails (last action or chevron). */
+function pickBottomDetailAction(detail: FocusItem[]): FocusItem | null {
+  if (!detail.length) return null;
+  const byY = [...detail].sort((a, b) => b.y - a.y || a.index - b.index);
+  return byY[0] || null;
+}
+
 function isSingleColumnZone(zone: string): boolean {
-  return zone === "sidebar" || zone === "chrome" || zone === "modal";
+  return (
+    zone === "sidebar" ||
+    zone === "chrome" ||
+    zone === "modal" ||
+    zone === "detail-back"
+  );
 }
 
 /**
@@ -239,13 +294,31 @@ function stepVerticalInZone(
   const dir = direction === "down" ? 1 : -1;
   const zone = zoneOf(from);
 
-  // Sidebar / chrome / modal: one column — step by visual Y order.
+  // Sidebar / chrome / modal / detail-back: step by visual Y order.
   if (isSingleColumnZone(zone)) {
     const byY = [...zoneItems].sort((a, b) => a.y - b.y || a.index - b.index);
     const at = byY.findIndex((i) => i.el === from.el);
     if (at >= 0) {
       const next = byY[at + dir];
       if (next) return next;
+    }
+    return null;
+  }
+
+  // Detail action stack: prefer DOM / row order with stable Y bands.
+  if (zone === "detail") {
+    const byY = [...zoneItems].sort((a, b) => a.y - b.y || a.index - b.index);
+    // Collapse near-duplicate Y into bands, then step band-by-band.
+    const bands: FocusItem[][] = [];
+    for (const item of byY) {
+      const last = bands[bands.length - 1];
+      if (last && Math.abs(last[0]!.y - item.y) < LINE_Y) last.push(item);
+      else bands.push([item]);
+    }
+    const bandAt = bands.findIndex((band) => band.some((i) => i.el === from.el));
+    if (bandAt >= 0) {
+      const target = bands[bandAt + dir];
+      if (target) return pickClosestX(target, from.x) || target[0]!;
     }
     return null;
   }
@@ -326,7 +399,6 @@ function spatialInZone(
       primary = Math.abs(dx);
       secondary = Math.abs(dy) * 3;
     } else if (direction === "up" && dy < -LINE_Y) {
-      // Require a real vertical jump (skip same-rail horizontal peers).
       valid = true;
       primary = Math.abs(dy);
       secondary = Math.abs(dx) * 2.5;
@@ -348,10 +420,11 @@ function spatialInZone(
 
 /**
  * Zone rules (RTL: sidebar right, content left):
- * - modal: never leave until closed
+ * - modal / player: never leave until closed
+ * - detail-back: Up stays; Down → detail actions (پخش)
+ * - detail: Up past top → detail-back; Down past bottom → similar rails
  * - sidebar: UP/DOWN stay; LEFT → content; RIGHT stay
- * - content: UP/DOWN/LEFT stay; RIGHT → sidebar (only when no more peers)
- * Vertical moves never cross sidebar ↔ content.
+ * - content: RIGHT → sidebar only when no more peers
  */
 function resolveMove(
   items: FocusItem[],
@@ -362,10 +435,19 @@ function resolveMove(
   const sameZone = inZone(items, zone);
   const contentZones = items.filter((i) => {
     const z = zoneOf(i);
-    return z !== "sidebar" && z !== "modal" && z !== "chrome";
+    return (
+      z !== "sidebar" &&
+      z !== "modal" &&
+      z !== "chrome" &&
+      z !== "detail-back" &&
+      z !== "player"
+    );
   });
   const sidebar = inZone(items, "sidebar");
   const chrome = inZone(items, "chrome");
+  const detailBack = inZone(items, "detail-back");
+  const detail = inZone(items, "detail");
+  const rails = inZone(items, "rails");
 
   // Modal + fullscreen TV player: trap focus until closed.
   if (zone === "modal" || zone === "player") {
@@ -378,11 +460,61 @@ function resolveMove(
     const peers = linePeers(sameZone, from);
     const at = peers.findIndex((p) => p.el === from.el);
     if (at >= 0) {
+      // Modal action row is LTR-ish in DOM but TV is RTL remote — step by visual X.
       const step = direction === "right" ? 1 : -1;
       const along = peers[at + step];
       if (along) return along;
     }
     return spatialInZone(sameZone, from, direction);
+  }
+
+  // Detail back button (top-left): stays put horizontally; Down lands on پخش.
+  if (zone === "detail-back") {
+    if (direction === "down") {
+      return pickTopDetailAction(detail) || pickClosestY(detail, from.y);
+    }
+    if (direction === "up") return null;
+    // Left/Right: stay on back (don't jump into sidebar/missing zones).
+    return spatialInZone(sameZone, from, direction);
+  }
+
+  // Detail actions / chevron / cast
+  if (zone === "detail") {
+    if (direction === "up" || direction === "down") {
+      const within =
+        stepVerticalInZone(sameZone, from, direction) ||
+        spatialInZone(sameZone, from, direction);
+      if (within) return within;
+
+      if (direction === "up" && detailBack.length) {
+        return detailBack[0]!;
+      }
+      if (direction === "down" && rails.length) {
+        return pickClosestX(rails, from.x) || rails[0]!;
+      }
+      return null;
+    }
+
+    // Horizontal inside detail (e.g. cast row). Do not leak to sidebar from mid-stack
+    // unless we are clearly at the visual right edge with no peer.
+    const peers = linePeers(sameZone, from);
+    const at = peers.findIndex((p) => p.el === from.el);
+    if (at >= 0) {
+      const step = direction === "right" ? 1 : -1;
+      const along = peers[at + step];
+      if (along) return along;
+    }
+    const spatial = spatialInZone(sameZone, from, direction);
+    if (spatial) return spatial;
+
+    if (direction === "left" && detailBack.length) {
+      // Physical left edge → back button.
+      return detailBack[0]!;
+    }
+    if (direction === "right" && sidebar.length) {
+      return pickClosestY(sidebar, from.y) || sidebar[0]!;
+    }
+    return null;
   }
 
   if (zone === "sidebar") {
@@ -395,7 +527,15 @@ function resolveMove(
     if (direction === "right") {
       return spatialInZone(sameZone, from, direction);
     }
-    // LEFT → content (ignore modal/sidebar/chrome).
+    // LEFT → content (prefer detail if open, else rails/content).
+    if (detail.length || detailBack.length) {
+      return (
+        pickClosestY(detail, from.y) ||
+        pickTopDetailAction(detail) ||
+        detailBack[0] ||
+        null
+      );
+    }
     if (contentZones.length) {
       return pickClosestY(contentZones, from.y) || contentZones[0]!;
     }
@@ -413,14 +553,13 @@ function resolveMove(
     if (direction === "left") {
       return spatialInZone(sameZone, from, direction);
     }
-    // RIGHT → grid/content
     if (contentZones.length) {
       return pickClosestY(contentZones, from.y) || contentZones[0]!;
     }
     return null;
   }
 
-  // Content / rails / detail
+  // Rails / grids / generic content
   const pool = sameZone.length ? sameZone : contentZones;
 
   if (direction === "up" || direction === "down") {
@@ -428,17 +567,12 @@ function resolveMove(
       stepVerticalInZone(pool, from, direction) || spatialInZone(pool, from, direction);
     if (within) return within;
 
-    // Detail actions ↔ similar rail (tv.movie.af style)
-    if (zone === "detail" && direction === "down") {
-      const rails = inZone(items, "rails");
-      if (rails.length) return pickClosestX(rails, from.x) || rails[0]!;
-    }
+    // Similar rail Up → bottom detail control
     if (zone === "rails" && direction === "up") {
-      const detail = inZone(items, "detail");
       if (detail.length) {
-        const byY = [...detail].sort((a, b) => b.y - a.y || a.index - b.index);
-        return byY[0] || pickClosestY(detail, from.y);
+        return pickBottomDetailAction(detail) || pickClosestY(detail, from.y);
       }
+      if (detailBack.length) return detailBack[0]!;
     }
     return null;
   }
@@ -452,7 +586,6 @@ function resolveMove(
       if (along) return along;
     }
 
-    // At left edge of grid → catalog chrome (back / pager)
     if (direction === "left" && chrome.length) {
       return pickClosestY(chrome, from.y) || chrome[0]!;
     }
@@ -471,11 +604,17 @@ function resolveMove(
  * Option + zone navigation with explicit .is-focused class.
  */
 export function moveFocus(direction: FocusDirection, root: ParentNode = document): HTMLElement | null {
-  const items = getItems(root);
+  const scope = resolveScope(root);
+  // Do not wipe cache every key — geometry refresh inside getItems is enough for speed.
+  const items = getItems(scope);
   if (!items.length) return null;
 
+  // If an overlay owns focus, never keep a stale background focusedEl.
+  const activeInScope =
+    focusedEl && items.some((i) => i.el === focusedEl) ? focusedEl : null;
+
   const active =
-    (focusedEl && items.some((i) => i.el === focusedEl) && focusedEl) ||
+    activeInScope ||
     (document.activeElement instanceof HTMLElement &&
     items.some((i) => i.el === document.activeElement)
       ? (document.activeElement as HTMLElement)
@@ -483,31 +622,35 @@ export function moveFocus(direction: FocusDirection, root: ParentNode = document
 
   const currentItem = active
     ? items.find((i) => i.el === active) || items[0]!
-    : items[0]!;
+    : items.find((i) => i.el.getAttribute("data-tv-autofocus") === "1") ||
+      items[0]!;
 
   if (!active) {
-    applyFocused(currentItem.el, root);
+    applyFocused(currentItem.el, scope);
     return currentItem.el;
   }
 
   const next = resolveMove(items, currentItem, direction);
   if (next) {
-    applyFocused(next.el, root);
+    applyFocused(next.el, scope);
     return next.el;
   }
 
-  applyFocused(currentItem.el, root);
+  applyFocused(currentItem.el, scope);
   return currentItem.el;
 }
 
 export function focusFirst(root: ParentNode = document): void {
   invalidateFocusCache();
-  const items = getItems(root);
+  const scope = resolveScope(root);
+  const items = getItems(scope);
   const preferred =
     items.find((i) => i.el.getAttribute("data-tv-autofocus") === "1")?.el ||
+    items.find((i) => i.zone === "modal")?.el ||
+    items.find((i) => i.zone === "detail")?.el ||
     items.find((i) => i.zone !== "sidebar")?.el ||
     items[0]?.el;
-  if (preferred) applyFocused(preferred, root);
+  if (preferred) applyFocused(preferred, scope);
 }
 
 export function focusElement(el: HTMLElement, root: ParentNode = document): void {

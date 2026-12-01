@@ -1,6 +1,6 @@
 /**
- * TV-side WebRTC DataChannel answerer (movie.af pattern).
- * Phone creates the offer + channel; TV answers and consumes frames here first.
+ * TV-side WebRTC answerer.
+ * Accepts phone `input` (unreliable) + `control` (reliable) data channels.
  */
 
 type SignalPayload = {
@@ -14,31 +14,50 @@ type PeerCallbacks = {
   onMessage: (message: Record<string, unknown>) => void;
 };
 
-const ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+];
 
 export class RemotePeer {
   private peer: RTCPeerConnection | null = null;
-  private channel: RTCDataChannel | null = null;
+  private channels = new Set<RTCDataChannel>();
   private iceQueue: RTCIceCandidateInit[] = [];
   private intentionallyClosing = false;
   private generation = 0;
+  private failTimer: number | null = null;
 
   constructor(private readonly callbacks: PeerCallbacks) {}
 
   get connected(): boolean {
-    return this.channel?.readyState === "open";
+    for (const ch of this.channels) {
+      if (ch.readyState === "open") return true;
+    }
+    return false;
   }
 
   send(message: Record<string, unknown> | string): boolean {
-    if (this.channel?.readyState !== "open") return false;
-    try {
-      this.channel.send(
-        typeof message === "string" ? message : JSON.stringify(message),
-      );
-      return true;
-    } catch {
-      return false;
+    for (const ch of this.channels) {
+      if (ch.readyState !== "open") continue;
+      // Prefer labeled "control" when publishing screen_state.
+      if (ch.label === "input") continue;
+      try {
+        ch.send(typeof message === "string" ? message : JSON.stringify(message));
+        return true;
+      } catch {
+        // try next
+      }
     }
+    for (const ch of this.channels) {
+      if (ch.readyState !== "open") continue;
+      try {
+        ch.send(typeof message === "string" ? message : JSON.stringify(message));
+        return true;
+      } catch {
+        // ignore
+      }
+    }
+    return false;
   }
 
   async handleSignal(payload: SignalPayload): Promise<void> {
@@ -46,17 +65,11 @@ export class RemotePeer {
     try {
       if (payload.description?.type === "offer") {
         await this.acceptOffer(payload.description);
-        if (gen !== this.generation) return;
         return;
       }
 
       const pc = this.peer;
       if (!pc) return;
-
-      if (payload.description?.type === "answer") {
-        // TV is answerer only — ignore stray answers.
-        return;
-      }
 
       if (payload.candidate) {
         if (!pc.remoteDescription) {
@@ -66,22 +79,28 @@ export class RemotePeer {
         await pc.addIceCandidate(new RTCIceCandidate(payload.candidate));
       }
     } catch {
-      if (gen === this.generation) this.handleFailure();
+      if (gen === this.generation) this.scheduleFailure();
     }
   }
 
   disconnect(): void {
     this.generation += 1;
     this.intentionallyClosing = true;
+    if (this.failTimer !== null) {
+      window.clearTimeout(this.failTimer);
+      this.failTimer = null;
+    }
     const pc = this.peer;
-    const ch = this.channel;
+    const chans = [...this.channels];
     this.peer = null;
-    this.channel = null;
+    this.channels.clear();
     this.iceQueue = [];
-    try {
-      ch?.close();
-    } catch {
-      // ignore
+    for (const ch of chans) {
+      try {
+        ch.close();
+      } catch {
+        // ignore
+      }
     }
     try {
       pc?.close();
@@ -93,11 +112,17 @@ export class RemotePeer {
   }
 
   private async acceptOffer(offer: RTCSessionDescriptionInit): Promise<void> {
-    // Replace any previous peer when phone re-offers.
     if (this.peer) {
       const old = this.peer;
       this.peer = null;
-      this.channel = null;
+      for (const ch of this.channels) {
+        try {
+          ch.close();
+        } catch {
+          // ignore
+        }
+      }
+      this.channels.clear();
       try {
         old.close();
       } catch {
@@ -105,7 +130,12 @@ export class RemotePeer {
       }
     }
 
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({
+      iceServers: ICE_SERVERS,
+      bundlePolicy: "max-bundle",
+      rtcpMuxPolicy: "require",
+      iceCandidatePoolSize: 4,
+    });
     this.peer = pc;
     this.iceQueue = [];
 
@@ -115,9 +145,11 @@ export class RemotePeer {
     };
     pc.onconnectionstatechange = () => {
       if (this.peer !== pc) return;
-      if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
-        this.handleFailure();
-      }
+      if (pc.connectionState === "failed") this.scheduleFailure();
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (this.peer !== pc) return;
+      if (pc.iceConnectionState === "failed") this.scheduleFailure();
     };
     pc.ondatachannel = (event) => {
       if (this.peer !== pc) {
@@ -144,13 +176,13 @@ export class RemotePeer {
   }
 
   private attachChannel(channel: RTCDataChannel): void {
-    this.channel = channel;
+    this.channels.add(channel);
     channel.binaryType = "arraybuffer";
     channel.onopen = () => {
-      if (this.channel === channel) this.callbacks.onConnectedChange(true);
+      if (this.channels.has(channel)) this.callbacks.onConnectedChange(true);
     };
     channel.onmessage = (event) => {
-      if (this.channel !== channel || event.data == null) return;
+      if (!this.channels.has(channel) || event.data == null) return;
       try {
         const raw =
           typeof event.data === "string"
@@ -162,16 +194,21 @@ export class RemotePeer {
       }
     };
     channel.onclose = () => {
-      if (this.channel === channel) {
-        this.channel = null;
+      this.channels.delete(channel);
+      if (!this.connected) {
         this.callbacks.onConnectedChange(false);
-        if (!this.intentionallyClosing) this.handleFailure();
+        if (!this.intentionallyClosing) this.scheduleFailure();
       }
     };
   }
 
-  private handleFailure(): void {
+  private scheduleFailure(): void {
     if (this.intentionallyClosing) return;
-    this.disconnect();
+    if (this.failTimer !== null) return;
+    this.failTimer = window.setTimeout(() => {
+      this.failTimer = null;
+      if (this.intentionallyClosing || this.connected) return;
+      this.disconnect();
+    }, 1500);
   }
 }
