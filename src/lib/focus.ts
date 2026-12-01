@@ -114,6 +114,32 @@ function clearFocusedClass(root: ParentNode = document): void {
   });
 }
 
+function scrollFocusedIntoView(el: HTMLElement): void {
+  const rail = el.closest<HTMLElement>("section.rail");
+  const railsViewport = el.closest<HTMLElement>("[data-rails-viewport]");
+  if (railsViewport && rail) {
+    // Keep preview fixed: only the rails pane scrolls; active rail docks under the hero.
+    const railRect = rail.getBoundingClientRect();
+    const viewRect = railsViewport.getBoundingClientRect();
+    const nextTop = railsViewport.scrollTop + (railRect.top - viewRect.top) - 8;
+    railsViewport.scrollTo({ top: Math.max(0, nextTop), behavior: "auto" });
+
+    // Horizontal nudge inside the rail track only (avoid vertical page scroll).
+    const track = el.closest<HTMLElement>(".rail-track, .movie-rail-track");
+    if (track) {
+      const cardRect = el.getBoundingClientRect();
+      const trackRect = track.getBoundingClientRect();
+      if (cardRect.left < trackRect.left + 4 || cardRect.right > trackRect.right - 4) {
+        const delta =
+          cardRect.left - trackRect.left - (trackRect.width - cardRect.width) / 2;
+        track.scrollLeft += delta;
+      }
+    }
+    return;
+  }
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+}
+
 function applyFocused(el: HTMLElement, root: ParentNode = document): void {
   if (focusedEl === el && el.classList.contains(FOCUSED_CLASS)) {
     el.focus({ preventScroll: true });
@@ -127,7 +153,7 @@ function applyFocused(el: HTMLElement, root: ParentNode = document): void {
     if (node !== el) node.removeAttribute("aria-current");
   });
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+  scrollFocusedIntoView(el);
   el.dispatchEvent(new Event("tv-focus", { bubbles: true }));
 }
 
@@ -177,23 +203,34 @@ function pickClosestY(peers: FocusItem[], targetY: number): FocusItem | null {
   return best;
 }
 
-/** Strict vertical step inside one zone only (sidebar never leaks to rails). */
+function isSingleColumnZone(zone: string): boolean {
+  return zone === "sidebar" || zone === "chrome" || zone === "modal";
+}
+
+/**
+ * Strict vertical step inside one zone only (sidebar never leaks to rails).
+ * Rails/grids: Down/Up jump to another row — never the next card in the same rail.
+ */
 function stepVerticalInZone(
   zoneItems: FocusItem[],
   from: FocusItem,
   direction: "up" | "down",
 ): FocusItem | null {
   const dir = direction === "down" ? 1 : -1;
+  const zone = zoneOf(from);
 
-  // Prefer DOM/index order for single-column zones (sidebar).
-  const byY = [...zoneItems].sort((a, b) => a.y - b.y || a.index - b.index);
-  const at = byY.findIndex((i) => i.el === from.el);
-  if (at >= 0) {
-    const next = byY[at + dir];
-    if (next) return next;
+  // Sidebar / chrome / modal: one column — step by visual Y order.
+  if (isSingleColumnZone(zone)) {
+    const byY = [...zoneItems].sort((a, b) => a.y - b.y || a.index - b.index);
+    const at = byY.findIndex((i) => i.el === from.el);
+    if (at >= 0) {
+      const next = byY[at + dir];
+      if (next) return next;
+    }
+    return null;
   }
 
-  // Multi-row rails / grids inside the same zone.
+  // Multi-row rails / grids: move by data-tv-row first (same X preference).
   const rowOrder: string[] = [];
   const rowY = new Map<string, number>();
   for (const item of zoneItems) {
@@ -204,7 +241,7 @@ function stepVerticalInZone(
       rowY.set(item.row, Math.min(rowY.get(item.row)!, item.y));
     }
   }
-  rowOrder.sort((a, b) => (rowY.get(a) || 0) - (rowY.get(b) || 0));
+  rowOrder.sort((a, b) => (rowY.get(a) || 0) - (rowY.get(b) || 0) || a.localeCompare(b));
 
   const rowAt = rowOrder.indexOf(from.row);
   if (rowAt >= 0) {
@@ -213,13 +250,14 @@ function stepVerticalInZone(
       const peers = zoneItems
         .filter((i) => i.row === targetRow)
         .sort((a, b) => a.x - b.x || a.index - b.index);
+      if (!peers.length) return null;
       const topY = Math.min(...peers.map((p) => p.y));
       const line = peers.filter((p) => Math.abs(p.y - topY) < LINE_Y);
       return pickClosestX(line.length ? line : peers, from.x);
     }
   }
 
-  // Wrapped grid bands within same row id.
+  // Wrapped poster grid: several visual bands share one row id → step by band.
   const sameRow = zoneItems
     .filter((i) => i.row === from.row)
     .sort((a, b) => a.y - b.y || a.x - b.x);
@@ -262,14 +300,15 @@ function spatialInZone(
       valid = true;
       primary = Math.abs(dx);
       secondary = Math.abs(dy) * 3;
-    } else if (direction === "up" && dy < -8) {
+    } else if (direction === "up" && dy < -LINE_Y) {
+      // Require a real vertical jump (skip same-rail horizontal peers).
       valid = true;
       primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2;
-    } else if (direction === "down" && dy > 8) {
+      secondary = Math.abs(dx) * 2.5;
+    } else if (direction === "down" && dy > LINE_Y) {
       valid = true;
       primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2;
+      secondary = Math.abs(dx) * 2.5;
     }
 
     if (!valid) continue;

@@ -227,7 +227,7 @@ export async function renderCatalogScreen(
     : emptyHeroHtml();
 
   return `
-    <div class="page catalog-rails-page movie-section" data-catalog-rails="${kind}">
+    <div class="page catalog-rails-page home-immersive movie-section" data-catalog-rails="${kind}">
       <div class="catalog-toolbar">
         <h1 class="catalog-title">${escapeHtml(title)}</h1>
         <button
@@ -245,8 +245,10 @@ export async function renderCatalogScreen(
         <button type="button" class="catalog-pager-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="catalog-pager" data-catalog-scroll="down" title="پایین">${icons.pageDown}</button>
       </div>
 
-      <div id="tv-hero-host">${hero}</div>
-      <div id="rails-host" class="rails-host"></div>
+      <div id="tv-hero-host" class="home-hero-sticky">${hero}</div>
+      <div class="home-rails-viewport" data-rails-viewport>
+        <div id="rails-host" class="rails-host"></div>
+      </div>
     </div>
   `;
 }
@@ -334,16 +336,19 @@ export function bindCatalogScreen(root: HTMLElement): void {
 
 function bindCatalogChrome(root: HTMLElement, page: HTMLElement): void {
   const scrollByPage = (dir: "up" | "down") => {
-    const main = root.querySelector<HTMLElement>("#tv-main") || document.documentElement;
-    const amount = Math.max(280, Math.floor(window.innerHeight * 0.72));
-    main.scrollBy({ top: dir === "down" ? amount : -amount, behavior: "auto" });
+    const scroller =
+      page.querySelector<HTMLElement>("[data-rails-viewport]") ||
+      root.querySelector<HTMLElement>("#tv-main") ||
+      document.documentElement;
+    const amount = Math.max(280, Math.floor(window.innerHeight * 0.55));
+    scroller.scrollBy({ top: dir === "down" ? amount : -amount, behavior: "auto" });
     invalidateFocusCache();
 
     const cards = Array.from(
       page.querySelectorAll<HTMLElement>(".poster-card[data-tv-focusable], [data-tv-zone='rails']"),
     );
     if (!cards.length) return;
-    const mid = window.innerHeight * 0.35;
+    const mid = window.innerHeight * 0.55;
     let best = cards[0]!;
     let bestDist = Number.POSITIVE_INFINITY;
     for (const card of cards) {

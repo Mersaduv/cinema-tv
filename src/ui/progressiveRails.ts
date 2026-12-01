@@ -122,6 +122,8 @@ export function bindProgressiveRails(
   window.addEventListener("scroll", onScroll, { passive: true });
   const main = document.querySelector("#tv-main");
   main?.addEventListener("scroll", onScroll, { passive: true });
+  const railsViewport = host.closest<HTMLElement>("[data-rails-viewport]");
+  railsViewport?.addEventListener("scroll", onScroll, { passive: true });
 
   void paintVisible(false);
 
@@ -131,5 +133,6 @@ export function bindProgressiveRails(
     root.removeEventListener("tv-focus", onTvFocus);
     window.removeEventListener("scroll", onScroll);
     main?.removeEventListener("scroll", onScroll);
+    railsViewport?.removeEventListener("scroll", onScroll);
   };
 }

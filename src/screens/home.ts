@@ -51,9 +51,11 @@ export async function renderHomeScreen(): Promise<string> {
     : emptyHeroHtml();
 
   return `
-    <div class="page home-page movie-section" data-home-page="1">
-      <div id="tv-hero-host">${hero}</div>
-      <div id="rails-host" class="rails-host"></div>
+    <div class="page home-page home-immersive movie-section" data-home-page="1">
+      <div id="tv-hero-host" class="home-hero-sticky">${hero}</div>
+      <div class="home-rails-viewport" data-rails-viewport>
+        <div id="rails-host" class="rails-host"></div>
+      </div>
     </div>
   `;
 }
