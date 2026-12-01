@@ -622,6 +622,304 @@ video {
   background: #121722 center/cover no-repeat;
 }
 
+/* —— Detail page (tv.movie.af style) —— */
+.detail-page {
+  margin: calc(-28px * var(--tv-ui-scale)) calc(-28px * var(--tv-ui-scale)) 0;
+  width: calc(100% + 56px * var(--tv-ui-scale));
+}
+
+.detail-stage {
+  position: relative;
+  min-height: clamp(520px, 78vh, 900px);
+  background: #0a0d14 center/cover no-repeat;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: calc(28px * var(--tv-ui-scale)) calc(36px * var(--tv-ui-scale)) calc(48px * var(--tv-ui-scale));
+  overflow: hidden;
+}
+
+.detail-back {
+  position: absolute;
+  top: calc(22px * var(--tv-ui-scale));
+  left: calc(28px * var(--tv-ui-scale));
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 10, 16, 0.62);
+  color: #fff;
+  padding: 10px 16px;
+  font-size: calc(14px * var(--tv-ui-scale));
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
+.detail-stage-inner {
+  position: relative;
+  z-index: 2;
+  max-width: min(720px, 56%);
+  margin-inline-start: auto;
+}
+
+.detail-original {
+  margin: 0 0 6px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: calc(16px * var(--tv-ui-scale));
+  font-weight: 600;
+}
+
+.detail-title {
+  margin: 0 0 14px;
+  font-size: clamp(36px, calc(4.2vw * var(--tv-ui-scale)), 64px);
+  line-height: 1.15;
+  font-weight: 900;
+}
+
+.detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: calc(15px * var(--tv-ui-scale));
+  font-weight: 600;
+}
+
+.detail-meta-dot {
+  opacity: 0.45;
+}
+
+.detail-genres {
+  margin: 0 0 12px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: calc(15px * var(--tv-ui-scale));
+  font-weight: 600;
+}
+
+.detail-synopsis {
+  margin: 0 0 22px;
+  max-width: 42rem;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: calc(16px * var(--tv-ui-scale));
+  line-height: 1.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 320px;
+}
+
+.detail-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 14, 20, 0.72);
+  color: #fff;
+  padding: 12px 20px;
+  font-size: calc(16px * var(--tv-ui-scale));
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.detail-action.is-primary {
+  background: var(--danger);
+  border-color: transparent;
+  box-shadow: 0 12px 28px rgba(225, 29, 72, 0.35);
+}
+
+.detail-action.is-icon {
+  min-width: 56px;
+  padding-inline: 16px;
+}
+
+.detail-action.is-active {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+.detail-action-icon {
+  display: inline-flex;
+}
+
+.detail-vote-row {
+  display: flex;
+  gap: 10px;
+}
+
+.detail-vote-row .detail-action {
+  flex: 1;
+}
+
+.detail-action.is-focused,
+.detail-back.is-focused,
+.detail-chevron.is-focused {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: var(--focus-ring);
+  z-index: 4;
+}
+
+.detail-action.is-primary.is-focused {
+  box-shadow: var(--focus-ring), 0 12px 28px rgba(225, 29, 72, 0.35);
+}
+
+.detail-chevron {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 8px;
+  opacity: 0.85;
+}
+
+.detail-similar {
+  padding: calc(22px * var(--tv-ui-scale)) calc(28px * var(--tv-ui-scale)) calc(40px * var(--tv-ui-scale));
+  background: #05070b;
+}
+
+.detail-toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: rgba(16, 21, 29, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 80;
+  font-weight: 700;
+}
+
+.detail-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.detail-sheet-body {
+  max-height: min(60vh, 520px);
+  overflow: auto;
+}
+
+.detail-sheet-syn {
+  line-height: 1.7;
+  margin-top: 0;
+}
+
+.detail-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.detail-cast-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  line-height: 1.7;
+}
+
+.detail-season-block {
+  margin-bottom: 18px;
+}
+
+.detail-season-block h3 {
+  margin: 0 0 10px;
+}
+
+.detail-episode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-episode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.detail-episode:disabled {
+  opacity: 0.45;
+}
+
+.detail-episode.is-focused {
+  border-color: var(--focus);
+  box-shadow: var(--focus-ring);
+}
+
+.detail-episode-num {
+  min-width: 2.2em;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.player-overlay .player-sheet {
+  width: min(1100px, 96vw);
+  background: #05070b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.player-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.detail-player {
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 0;
+}
+
+@media (max-width: 1100px) {
+  .detail-stage-inner {
+    max-width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .detail-actions {
+    max-width: 100%;
+  }
+}
+
 .tv-hero {
   position: relative;
   /* Large preview like tv.movie.af — roughly upper half of first viewport */

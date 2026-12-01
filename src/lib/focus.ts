@@ -336,11 +336,27 @@ function resolveMove(
     return null;
   }
 
-  // Content / rails
+  // Content / rails / detail
   const pool = sameZone.length ? sameZone : contentZones;
 
   if (direction === "up" || direction === "down") {
-    return stepVerticalInZone(pool, from, direction) || spatialInZone(pool, from, direction);
+    const within =
+      stepVerticalInZone(pool, from, direction) || spatialInZone(pool, from, direction);
+    if (within) return within;
+
+    // Detail actions ↔ similar rail (tv.movie.af style)
+    if (zone === "detail" && direction === "down") {
+      const rails = inZone(items, "rails");
+      if (rails.length) return pickClosestX(rails, from.x) || rails[0]!;
+    }
+    if (zone === "rails" && direction === "up") {
+      const detail = inZone(items, "detail");
+      if (detail.length) {
+        const byY = [...detail].sort((a, b) => b.y - a.y || a.index - b.index);
+        return byY[0] || pickClosestY(detail, from.y);
+      }
+    }
+    return null;
   }
 
   if (direction === "left" || direction === "right") {

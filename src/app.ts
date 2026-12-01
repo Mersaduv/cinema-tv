@@ -12,7 +12,7 @@ import {
   renderCatalogScreen,
   renderCategoryScreen,
 } from "./screens/catalog";
-import { renderDetailScreen } from "./screens/detail";
+import { bindDetailScreen, renderDetailScreen } from "./screens/detail";
 import { renderHomeScreen } from "./screens/home";
 import { bindSearchScreen, renderSearchScreen } from "./screens/search";
 import { renderSettingsScreen } from "./screens/settings";
@@ -42,7 +42,13 @@ export async function mountApp(root: HTMLElement): Promise<void> {
 
     let main = `<div class="muted">در حال بارگذاری...</div>`;
     const shellActive =
-      route.name === "detail" || route.name === "category" ? "home" : route.name;
+      route.name === "detail"
+        ? route.kind === "series"
+          ? "series"
+          : "movies"
+        : route.name === "category"
+          ? "home"
+          : route.name;
     root.innerHTML = renderShell(shellActive, main);
 
     if (route.name === "home") {
@@ -70,6 +76,9 @@ export async function mountApp(root: HTMLElement): Promise<void> {
     }
     if (route.name === "search") {
       bindSearchScreen(root);
+    }
+    if (route.name === "detail") {
+      bindDetailScreen(root);
     }
 
     root.querySelectorAll<HTMLElement>("[data-nav]").forEach((el) => {
@@ -100,6 +109,18 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       if (modal) {
         event.preventDefault();
         closePairingModal();
+        return;
+      }
+      const sheet = document.querySelector(".detail-overlay");
+      if (sheet) {
+        event.preventDefault();
+        (sheet.querySelector('[data-action="close-detail-sheet"]') as HTMLElement | null)?.click();
+        return;
+      }
+      if (getRoute().name === "detail") {
+        event.preventDefault();
+        const kind = getRoute().kind;
+        navigate(kind === "series" ? "series" : "movies");
         return;
       }
       if (getRoute().name !== "home") {

@@ -1,31 +1,559 @@
 import { apiGet } from "../lib/api";
+import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
+import { navigate } from "../lib/router";
+import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
+import { icons } from "../ui/icons";
+
+type Genre = { id?: number | string; name?: string } | string;
+
+type DetailPayload = {
+  movie?: Record<string, unknown>;
+  series?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+type Season = {
+  season_number?: number;
+  name?: string;
+  title?: string;
+  episodes?: Array<{
+    id?: number | string;
+    episode_number?: number;
+    title?: string;
+    name?: string;
+    synopsis?: string;
+    still_url?: string | null;
+    hls_url?: string | null;
+    video_url?: string | null;
+  }>;
+};
+
+function toFa(value: string): string {
+  return value.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)] ?? d);
+}
+
+function esc(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+function str(...values: unknown[]): string {
+  for (const v of values) {
+    if (v === undefined || v === null || v === "") continue;
+    return String(v);
+  }
+  return "";
+}
+
+function genresLine(raw: unknown): string {
+  if (!raw) return "";
+  if (Array.isArray(raw)) {
+    return (raw as Genre[])
+      .map((g) => (typeof g === "string" ? g : g?.name || ""))
+      .filter(Boolean)
+      .join(" - ");
+  }
+  return String(raw);
+}
+
+function formatDuration(seconds: unknown, runtimeMinutes: unknown): string {
+  const sec =
+    typeof seconds === "number" && seconds > 0
+      ? seconds
+      : typeof runtimeMinutes === "number" && runtimeMinutes > 0
+        ? runtimeMinutes * 60
+        : 0;
+  if (!sec) return "";
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (h <= 0) return `${toFa(String(m))} دقیقه`;
+  return `${toFa(String(h))}h ${toFa(String(m))}m`;
+}
+
+function unwrapDetail(
+  kind: "movie" | "series",
+  data: DetailPayload | undefined,
+): Record<string, unknown> {
+  if (!data) return {};
+  if (kind === "movie" && data.movie) return asRecord(data.movie);
+  if (kind === "series" && data.series) return asRecord(data.series);
+  return asRecord(data);
+}
+
+function relatedItems(payload: unknown, kind: "movie" | "series"): CatalogCard[] {
+  const root = asRecord(payload);
+  const nested = asRecord(root.data);
+  const list =
+    (Array.isArray(root.movies) && root.movies) ||
+    (Array.isArray(root.series) && root.series) ||
+    (Array.isArray(root.items) && root.items) ||
+    (Array.isArray(nested.movies) && nested.movies) ||
+    (Array.isArray(nested.series) && nested.series) ||
+    (Array.isArray(nested.items) && nested.items) ||
+    [];
+  return (list as CatalogCard[]).map((item) => ({
+    ...item,
+    kind: item.kind || kind,
+    content_type: item.content_type || kind,
+  }));
+}
+
+function actionBtn(
+  action: string,
+  label: string,
+  icon: string,
+  options?: { primary?: boolean; autofocus?: boolean; extraClass?: string },
+): string {
+  const cls = [
+    "detail-action",
+    options?.primary ? "is-primary" : "",
+    options?.extraClass || "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `
+    <button
+      type="button"
+      class="${cls}"
+      data-tv-focusable
+      data-tv-zone="detail"
+      data-tv-row="detail-actions"
+      ${options?.autofocus ? 'data-tv-autofocus="1"' : ""}
+      data-detail-action="${action}"
+    >
+      <span class="detail-action-icon">${icon}</span>
+      <span class="detail-action-label">${label}</span>
+    </button>
+  `;
+}
+
+function openOverlay(host: HTMLElement, title: string, bodyHtml: string): void {
+  const existing = host.querySelector(".detail-overlay");
+  existing?.remove();
+
+  const overlay = document.createElement("div");
+  overlay.className = "detail-overlay modal-overlay";
+  overlay.innerHTML = `
+    <div class="modal-card detail-sheet" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <strong>${esc(title)}</strong>
+      </div>
+      <div class="modal-body detail-sheet-body">${bodyHtml}</div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close-detail-sheet">بستن</button>
+      </div>
+    </div>
+  `;
+  host.appendChild(overlay);
+  invalidateFocusCache();
+  focusFirst(overlay);
+
+  overlay.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    const action = target?.closest<HTMLElement>("[data-action]")?.getAttribute("data-action");
+    if (action === "close-detail-sheet" || target === overlay) {
+      overlay.remove();
+      invalidateFocusCache();
+      const play = document.querySelector<HTMLElement>('[data-detail-action="play"]');
+      if (play) focusElement(play);
+      else focusFirst(document);
+    }
+  });
+}
+
+function openPlayerOverlay(host: HTMLElement, src: string, title: string): void {
+  const existing = host.querySelector(".detail-overlay");
+  existing?.remove();
+  const overlay = document.createElement("div");
+  overlay.className = "detail-overlay modal-overlay player-overlay";
+  overlay.innerHTML = `
+    <div class="player-sheet" role="dialog" aria-modal="true">
+      <div class="player-sheet-head">
+        <strong>${esc(title)}</strong>
+        <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close-detail-sheet" data-tv-autofocus="1">بستن</button>
+      </div>
+      <video class="detail-player" controls autoplay playsinline src="${esc(src)}"></video>
+    </div>
+  `;
+  host.appendChild(overlay);
+  invalidateFocusCache();
+  focusFirst(overlay);
+  overlay.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    const action = target?.closest<HTMLElement>("[data-action]")?.getAttribute("data-action");
+    if (action === "close-detail-sheet" || target === overlay) {
+      overlay.querySelector("video")?.pause();
+      overlay.remove();
+      invalidateFocusCache();
+      const play = document.querySelector<HTMLElement>('[data-detail-action="play"]');
+      if (play) focusElement(play);
+    }
+  });
+}
 
 export async function renderDetailScreen(
   kind: "movie" | "series",
   slug: string,
 ): Promise<string> {
-  const path = kind === "movie" ? `/movies/${encodeURIComponent(slug)}` : `/series/${encodeURIComponent(slug)}`;
-  const result = await apiGet<Record<string, unknown>>(path);
+  const path =
+    kind === "movie"
+      ? `/movies/${encodeURIComponent(slug)}`
+      : `/series/${encodeURIComponent(slug)}`;
+  const relatedPath =
+    kind === "movie"
+      ? `/movies/${encodeURIComponent(slug)}/related?limit=12`
+      : `/series/${encodeURIComponent(slug)}/related?limit=12`;
+
+  const [result, relatedResult] = await Promise.all([
+    apiGet<DetailPayload>(path),
+    apiGet<DetailPayload>(relatedPath),
+  ]);
 
   if (!result.ok || !result.data) {
-    return `<div class="state-box"><h1>جزئیات</h1><p class="error">${result.message}</p></div>`;
+    return `<div class="state-box"><h1>جزئیات</h1><p class="error">${result.message || "خطا"}</p>
+      <button type="button" class="btn" data-tv-focusable data-tv-zone="detail" data-nav="#/home">بازگشت</button></div>`;
   }
 
-  const data = result.data;
-  const title = String(data.title || data.name || slug);
-  const overview = String(data.synopsis || data.overview || data.description || "");
-  const poster = String(data.poster_url || data.poster_path || "");
+  const item = unwrapDetail(kind, result.data);
+  const details = asRecord(item.details);
+  const title = str(item.title, item.name, slug);
+  const originalTitle = str(item.original_title);
+  const overview = str(item.synopsis, item.overview, item.description);
+  const poster = str(item.poster_url, item.poster);
+  const backdrop = str(
+    item.backdrop_url,
+    details.backdrop_url,
+    poster,
+  );
+  const trailer = str(item.trailer_url, details.trailer_url);
+  const ratingNum = Number(item.rating ?? details.rating ?? item.filter_rating);
+  const rating = Number.isFinite(ratingNum) && ratingNum > 0 ? toFa(ratingNum.toFixed(1)) : "";
+  const year = item.release_year ? toFa(String(item.release_year)) : "";
+  const age = str(item.age_rating, item.content_rating);
+  const duration =
+    kind === "movie"
+      ? formatDuration(item.duration_seconds, details.runtime_minutes)
+      : item.episode_runtime_minutes
+        ? `${toFa(String(item.episode_runtime_minutes))} دقیقه / قسمت`
+        : item.number_of_episodes
+          ? `${toFa(String(item.number_of_episodes))} قسمت`
+          : "";
+  const genres = genresLine(item.genres) || genresLine(details.genres);
+  const seasonCount = Number(item.number_of_seasons || 0);
+  const seasons = (Array.isArray(item.seasons) ? item.seasons : []) as Season[];
+  const related = relatedItems(relatedResult.data, kind);
+  const similarTitle = kind === "movie" ? "فیلم‌های مشابه" : "سریال‌های مشابه";
+  const kindLabel = kind === "movie" ? "فیلم" : "سریال";
+
+  const metaBits = [
+    rating ? `<span class="detail-meta-item">IMDb ${rating}</span>` : "",
+    `<span class="detail-meta-item">${kindLabel}</span>`,
+    year ? `<span class="detail-meta-item">${year}</span>` : "",
+    duration ? `<span class="detail-meta-item">${duration}</span>` : "",
+    age ? `<span class="detail-meta-item">${esc(age)}</span>` : "",
+  ]
+    .filter(Boolean)
+    .join('<span class="detail-meta-dot">·</span>');
+
+  const actions = [
+    actionBtn("play", "پخش", icons.play, { primary: true, autofocus: true }),
+    kind === "series"
+      ? actionBtn(
+          "seasons",
+          seasonCount > 0 ? `فصل‌ها ${toFa(String(seasonCount))}` : "فصل‌ها",
+          icons.seasons,
+        )
+      : "",
+    trailer ? actionBtn("trailer", "تریلر", icons.trailer) : "",
+    actionBtn("info", "اطلاعات بیشتر", icons.info),
+    actionBtn("comments", "دیدگاه‌ها", icons.comments),
+    `<div class="detail-vote-row" data-tv-row="detail-actions">
+      ${actionBtn("like", "", icons.like, { extraClass: "is-icon" })}
+      ${actionBtn("dislike", "", icons.dislike, { extraClass: "is-icon" })}
+    </div>`,
+  ]
+    .filter(Boolean)
+    .join("");
+
+  const similarRail = renderRail(
+    similarTitle,
+    related
+      .slice(0, 12)
+      .map((card) => renderPosterCard(card, kind, { row: "similar" }))
+      .join(""),
+    undefined,
+    "similar",
+  );
+
+  const seasonsJson = esc(JSON.stringify(seasons));
+  const infoJson = esc(
+    JSON.stringify({
+      title,
+      originalTitle,
+      overview,
+      genres,
+      year,
+      age,
+      duration,
+      rating,
+      kind,
+      cast: Array.isArray(item.cast) ? item.cast.slice(0, 12) : [],
+    }),
+  );
 
   return `
-    <div class="page detail-page">
-      <div class="detail-hero" style="${poster ? `background-image:linear-gradient(90deg,#05070b,transparent),url('${poster}')` : ""}">
-        <h1>${title}</h1>
-        <p>${overview || "بدون خلاصه"}</p>
-        <div class="actions">
-          <button type="button" class="btn primary" data-tv-focusable data-action="play-soon">پخش (فاز بعد)</button>
-          <button type="button" class="btn" data-tv-focusable data-nav="#/home">بازگشت</button>
+    <div
+      class="page detail-page movie-section"
+      data-detail-kind="${kind}"
+      data-detail-slug="${esc(slug)}"
+      data-detail-title="${esc(title)}"
+      data-detail-trailer="${esc(trailer)}"
+      data-detail-info='${infoJson}'
+      data-detail-seasons='${seasonsJson}'
+    >
+      <section
+        class="detail-stage"
+        style="${
+          backdrop
+            ? `background-image:linear-gradient(270deg,rgba(5,7,11,.55) 0%,rgba(5,7,11,.72) 42%,rgba(5,7,11,.92) 78%),linear-gradient(180deg,rgba(5,7,11,.15) 0%,rgba(5,7,11,.55) 55%,rgba(5,7,11,.96) 100%),url('${esc(backdrop)}')`
+            : ""
+        }"
+      >
+        <button
+          type="button"
+          class="detail-back"
+          data-tv-focusable
+          data-tv-zone="detail"
+          data-tv-row="detail-back"
+          data-detail-action="back"
+        >${icons.back}<span>بازگشت</span></button>
+
+        <div class="detail-stage-inner">
+          <div class="detail-copy">
+            ${originalTitle ? `<p class="detail-original">${esc(originalTitle)}</p>` : ""}
+            <h1 class="detail-title">${esc(title)}</h1>
+            <div class="detail-meta">${metaBits}</div>
+            ${genres ? `<p class="detail-genres">${esc(genres)}</p>` : ""}
+            <p class="detail-synopsis">${esc(overview || "بدون خلاصه")}</p>
+            <div class="detail-actions">${actions}</div>
+          </div>
         </div>
+
+        <button
+          type="button"
+          class="detail-chevron"
+          data-tv-focusable
+          data-tv-zone="detail"
+          data-tv-row="detail-actions"
+          data-detail-action="scroll-similar"
+          title="مشابه"
+        >${icons.chevronDown}</button>
+      </section>
+
+      <div class="detail-similar" id="detail-similar">
+        ${similarRail || `<div class="empty">مورد مشابهی یافت نشد</div>`}
       </div>
     </div>
   `;
+}
+
+export function bindDetailScreen(root: HTMLElement): void {
+  const page = root.querySelector<HTMLElement>(".detail-page");
+  if (!page) return;
+  const modalHost = root.querySelector<HTMLElement>("#modal-root") || root;
+  const kind = (page.getAttribute("data-detail-kind") || "movie") as "movie" | "series";
+  const slug = page.getAttribute("data-detail-slug") || "";
+  const title = page.getAttribute("data-detail-title") || "";
+  const trailer = page.getAttribute("data-detail-trailer") || "";
+  let info: Record<string, unknown> = {};
+  let seasons: Season[] = [];
+  try {
+    info = JSON.parse(page.getAttribute("data-detail-info") || "{}");
+  } catch {
+    info = {};
+  }
+  try {
+    seasons = JSON.parse(page.getAttribute("data-detail-seasons") || "[]") as Season[];
+  } catch {
+    seasons = [];
+  }
+
+  const toast = (message: string) => {
+    let el = root.querySelector<HTMLElement>(".detail-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "detail-toast";
+      root.appendChild(el);
+    }
+    el.textContent = message;
+    el.classList.add("is-visible");
+    window.setTimeout(() => el?.classList.remove("is-visible"), 2200);
+  };
+
+  page.querySelectorAll<HTMLElement>("[data-detail-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const action = btn.getAttribute("data-detail-action");
+      if (action === "back") {
+        navigate(kind === "movie" ? "movies" : "series");
+        return;
+      }
+      if (action === "scroll-similar") {
+        const target = root.querySelector<HTMLElement>("#detail-similar");
+        target?.scrollIntoView({ behavior: "auto", block: "start" });
+        const firstCard = target?.querySelector<HTMLElement>("[data-tv-focusable]");
+        if (firstCard) focusElement(firstCard);
+        return;
+      }
+      if (action === "play") {
+        void (async () => {
+          if (kind === "movie") {
+            const playback = await apiGet<{
+              playback?: { progressive_url?: string; master_playlist_url?: string; hls_url?: string };
+            }>(`/movies/${encodeURIComponent(slug)}/playback`);
+            const pb = playback.data?.playback || asRecord(playback.data);
+            const src = str(pb.progressive_url, pb.master_playlist_url, pb.hls_url);
+            if (src && !src.includes(".m3u8")) {
+              openPlayerOverlay(modalHost, src, title);
+              return;
+            }
+            if (src) {
+              toast("پخش HLS به‌زودی — فعلاً تریلر را امتحان کنید");
+              return;
+            }
+            toast("منبع پخش در دسترس نیست");
+            return;
+          }
+          // Series: open seasons sheet for episode pick
+          btn.closest(".detail-page")
+            ?.querySelector<HTMLElement>('[data-detail-action="seasons"]')
+            ?.click();
+        })();
+        return;
+      }
+      if (action === "trailer") {
+        if (!trailer) {
+          toast("تریلر موجود نیست");
+          return;
+        }
+        if (/\.(mp4|webm|ogg)(\?|$)/i.test(trailer)) {
+          openPlayerOverlay(modalHost, trailer, `تریلر — ${title}`);
+          return;
+        }
+        window.open(trailer, "_blank", "noopener,noreferrer");
+        toast("تریلر در مرورگر باز شد");
+        return;
+      }
+      if (action === "info") {
+        const cast = Array.isArray(info.cast) ? info.cast : [];
+        const castHtml = cast.length
+          ? `<ul class="detail-cast-list">${cast
+              .map((c) => {
+                const row = asRecord(c);
+                return `<li><strong>${esc(str(row.name))}</strong>${row.character ? ` — ${esc(str(row.character))}` : ""}</li>`;
+              })
+              .join("")}</ul>`
+          : `<p class="muted">بازیگری ثبت نشده</p>`;
+        openOverlay(
+          modalHost,
+          "اطلاعات بیشتر",
+          `
+            <p class="detail-sheet-syn">${esc(str(info.overview) || "بدون خلاصه")}</p>
+            <div class="detail-sheet-grid">
+              <div><span class="muted">ژانر</span><div>${esc(str(info.genres) || "—")}</div></div>
+              <div><span class="muted">سال</span><div>${esc(str(info.year) || "—")}</div></div>
+              <div><span class="muted">رده سنی</span><div>${esc(str(info.age) || "—")}</div></div>
+              <div><span class="muted">مدت</span><div>${esc(str(info.duration) || "—")}</div></div>
+            </div>
+            <h3>بازیگران</h3>
+            ${castHtml}
+          `,
+        );
+        return;
+      }
+      if (action === "comments") {
+        openOverlay(
+          modalHost,
+          "دیدگاه‌ها",
+          `<p class="muted">بخش دیدگاه‌ها به‌زودی در نسخه TV فعال می‌شود. فعلاً می‌توانید از سایت اصلی نظر بگذارید.</p>`,
+        );
+        return;
+      }
+      if (action === "like") {
+        btn.classList.toggle("is-active");
+        page.querySelector('[data-detail-action="dislike"]')?.classList.remove("is-active");
+        toast("پسندیده شد");
+        return;
+      }
+      if (action === "dislike") {
+        btn.classList.toggle("is-active");
+        page.querySelector('[data-detail-action="like"]')?.classList.remove("is-active");
+        toast("ثبت شد");
+        return;
+      }
+      if (action === "seasons") {
+        if (!seasons.length) {
+          toast("فصلی ثبت نشده");
+          return;
+        }
+        const body = seasons
+          .map((season, index) => {
+            const sn = season.season_number ?? index + 1;
+            const eps = season.episodes || [];
+            const epHtml = eps
+              .map((ep) => {
+                const en = ep.episode_number ?? "";
+                const et = str(ep.title, ep.name, `قسمت ${en}`);
+                const playable = Boolean(ep.hls_url || ep.video_url);
+                return `
+                  <button
+                    type="button"
+                    class="detail-episode"
+                    data-tv-focusable
+                    data-tv-zone="modal"
+                    data-tv-row="episodes-s${sn}"
+                    data-ep-src="${esc(str(ep.video_url, ep.hls_url))}"
+                    data-ep-title="${esc(`${title} — ${et}`)}"
+                    ${playable ? "" : "disabled"}
+                  >
+                    <span class="detail-episode-num">${toFa(String(en))}</span>
+                    <span class="detail-episode-title">${esc(et)}</span>
+                  </button>
+                `;
+              })
+              .join("");
+            return `
+              <section class="detail-season-block">
+                <h3>${esc(str(season.name, season.title, `فصل ${sn}`))}</h3>
+                <div class="detail-episode-list">${epHtml || `<p class="muted">قسمتی نیست</p>`}</div>
+              </section>
+            `;
+          })
+          .join("");
+        openOverlay(modalHost, "فصل‌ها و قسمت‌ها", body);
+        modalHost.querySelectorAll<HTMLElement>("[data-ep-src]").forEach((epBtn) => {
+          epBtn.addEventListener("click", () => {
+            const src = epBtn.getAttribute("data-ep-src") || "";
+            const epTitle = epBtn.getAttribute("data-ep-title") || title;
+            if (!src) {
+              toast("این قسمت قابل پخش نیست");
+              return;
+            }
+            if (src.includes(".m3u8")) {
+              toast("پخش HLS به‌زودی");
+              return;
+            }
+            openPlayerOverlay(modalHost, src, epTitle);
+          });
+        });
+      }
+    });
+  });
 }
