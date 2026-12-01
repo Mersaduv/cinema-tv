@@ -1,5 +1,7 @@
 import { apiGet } from "../lib/api";
+import { categoryMoreHref } from "../lib/categoryHref";
 import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
+import { RAIL_ITEM_LIMIT } from "../lib/homeRails";
 import { cssUrl, mediaUrl } from "../lib/mediaUrl";
 import { navigate } from "../lib/router";
 import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
@@ -27,6 +29,14 @@ type Season = {
     hls_url?: string | null;
     video_url?: string | null;
   }>;
+};
+
+type CastMember = {
+  name?: string;
+  character?: string;
+  profile_url?: string | null;
+  profile_image?: { original?: string | null; src?: string | null } | null;
+  order?: number;
 };
 
 function toFa(value: string): string {
@@ -60,9 +70,17 @@ function genresLine(raw: unknown): string {
     return (raw as Genre[])
       .map((g) => (typeof g === "string" ? g : g?.name || ""))
       .filter(Boolean)
-      .join(" - ");
+      .join(" • ");
   }
   return String(raw);
+}
+
+function genreIdsLine(raw: unknown): string {
+  if (!Array.isArray(raw)) return "";
+  return (raw as Genre[])
+    .map((g) => (typeof g === "object" && g && g.id != null ? String(g.id) : ""))
+    .filter(Boolean)
+    .join(",");
 }
 
 function formatDuration(seconds: unknown, runtimeMinutes: unknown): string {
@@ -76,7 +94,45 @@ function formatDuration(seconds: unknown, runtimeMinutes: unknown): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   if (h <= 0) return `${toFa(String(m))} دقیقه`;
-  return `${toFa(String(h))}h ${toFa(String(m))}m`;
+  return `${toFa(String(h))}h ${toFa(String(m))} دقیقه`;
+}
+
+function countriesLine(raw: unknown): string {
+  if (!raw) return "";
+  if (Array.isArray(raw)) {
+    return raw
+      .map((c) => {
+        if (typeof c === "string") return c;
+        const row = asRecord(c);
+        return str(row.name, row.label, row.code);
+      })
+      .filter(Boolean)
+      .join(" • ");
+  }
+  return String(raw);
+}
+
+function audioLanguagesLine(item: Record<string, unknown>, details: Record<string, unknown>): string {
+  const tracks = Array.isArray(item.audio_tracks) ? item.audio_tracks : [];
+  const fromTracks = tracks
+    .map((t) => {
+      const row = asRecord(t);
+      const lang = str(row.language, row.label, row.name).toLowerCase();
+      if (lang === "fa" || lang.includes("persian") || lang.includes("farsi")) return "فارسی";
+      if (lang === "en" || lang.includes("english")) return "انگلیسی";
+      return str(row.label, row.name, row.language);
+    })
+    .filter(Boolean);
+  if (fromTracks.length) return [...new Set(fromTracks)].join(" • ");
+
+  const parts: string[] = [];
+  const hasFa = Boolean(
+    item.has_dubbed_audio || item.has_dubbed || details.has_dubbed_audio,
+  );
+  const hasEn = Boolean(item.has_original_audio ?? true);
+  if (hasEn) parts.push("انگلیسی");
+  if (hasFa) parts.push("فارسی");
+  return parts.join(" • ") || "—";
 }
 
 function unwrapDetail(
@@ -105,6 +161,29 @@ function relatedItems(payload: unknown, kind: "movie" | "series"): CatalogCard[]
     kind: item.kind || kind,
     content_type: item.content_type || kind,
   }));
+}
+
+function normalizeCast(raw: unknown): CastMember[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as CastMember[])
+    .map((row) => ({
+      name: str(row.name),
+      character: str(row.character),
+      profile_url: row.profile_url,
+      profile_image: row.profile_image,
+      order: typeof row.order === "number" ? row.order : undefined,
+    }))
+    .filter((row) => row.name)
+    .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+}
+
+function castProfileUrl(member: CastMember): string {
+  return mediaUrl(
+    member.profile_image?.original ||
+      member.profile_image?.src ||
+      member.profile_url ||
+      "",
+  );
 }
 
 function actionBtn(
@@ -200,6 +279,37 @@ function openPlayerOverlay(host: HTMLElement, src: string, title: string): void 
   });
 }
 
+function renderCastCard(member: CastMember, index: number): string {
+  const photo = castProfileUrl(member);
+  const row = `cast-${Math.floor(index / 8)}`;
+  const character = member.character ? `'${member.character}'` : "";
+  return `
+    <button
+      type="button"
+      class="cast-card"
+      tabindex="0"
+      data-tv-focusable
+      data-tv-zone="detail"
+      data-tv-row="${row}"
+      ${index === 0 ? 'data-tv-autofocus="1"' : ""}
+      title="${esc(member.name || "")}"
+    >
+      <div class="cast-photo" style="${photo ? `background-image:url('${cssUrl(photo)}')` : ""}"></div>
+      <div class="cast-name">${esc(member.name || "")}</div>
+      ${character ? `<div class="cast-role">${esc(character)}</div>` : `<div class="cast-role">&nbsp;</div>`}
+    </button>
+  `;
+}
+
+function renderInfoMetaItem(label: string, value: string): string {
+  return `
+    <div class="detail-info-meta-item">
+      <div class="detail-info-meta-label">${esc(label)}</div>
+      <div class="detail-info-meta-value">${esc(value || "—")}</div>
+    </div>
+  `;
+}
+
 export async function renderDetailScreen(
   kind: "movie" | "series",
   slug: string,
@@ -210,8 +320,8 @@ export async function renderDetailScreen(
       : `/series/${encodeURIComponent(slug)}`;
   const relatedPath =
     kind === "movie"
-      ? `/movies/${encodeURIComponent(slug)}/related?limit=12`
-      : `/series/${encodeURIComponent(slug)}/related?limit=12`;
+      ? `/movies/${encodeURIComponent(slug)}/related?limit=${RAIL_ITEM_LIMIT}`
+      : `/series/${encodeURIComponent(slug)}/related?limit=${RAIL_ITEM_LIMIT}`;
 
   const [result, relatedResult] = await Promise.all([
     apiGet<DetailPayload>(path),
@@ -247,7 +357,7 @@ export async function renderDetailScreen(
   const ratingNum = Number(item.rating ?? details.rating ?? item.filter_rating);
   const rating = Number.isFinite(ratingNum) && ratingNum > 0 ? toFa(ratingNum.toFixed(1)) : "";
   const year = item.release_year ? toFa(String(item.release_year)) : "";
-  const age = str(item.age_rating, item.content_rating);
+  const age = str(item.age_rating, item.content_rating, details.age_rating);
   const duration =
     kind === "movie"
       ? formatDuration(item.duration_seconds, details.runtime_minutes)
@@ -257,9 +367,17 @@ export async function renderDetailScreen(
           ? `${toFa(String(item.number_of_episodes))} قسمت`
           : "";
   const genres = genresLine(item.genres) || genresLine(details.genres);
+  const gIds = genreIdsLine(item.genres) || genreIdsLine(details.genres);
+  const origin =
+    countriesLine(details.countries) ||
+    countriesLine(item.countries) ||
+    countriesLine(details.origin_country) ||
+    countriesLine(item.origin_country);
+  const audio = audioLanguagesLine(item, details);
   const seasonCount = Number(item.number_of_seasons || 0);
   const seasons = (Array.isArray(item.seasons) ? item.seasons : []) as Season[];
-  const related = relatedItems(relatedResult.data, kind);
+  const related = relatedItems(relatedResult.data, kind).slice(0, RAIL_ITEM_LIMIT);
+  const cast = normalizeCast(item.cast);
   const similarTitle = kind === "movie" ? "فیلم‌های مشابه" : "سریال‌های مشابه";
   const kindLabel = kind === "movie" ? "فیلم" : "سریال";
 
@@ -285,39 +403,31 @@ export async function renderDetailScreen(
     trailer ? actionBtn("trailer", "تریلر", icons.trailer) : "",
     actionBtn("info", "اطلاعات بیشتر", icons.info),
     actionBtn("comments", "دیدگاه‌ها", icons.comments),
-    `<div class="detail-vote-row" data-tv-row="detail-actions">
-      ${actionBtn("like", "", icons.like, { extraClass: "is-icon" })}
-      ${actionBtn("dislike", "", icons.dislike, { extraClass: "is-icon" })}
-    </div>`,
   ]
     .filter(Boolean)
     .join("");
 
+  const similarMoreHref = categoryMoreHref({
+    id: kind === "movie" ? "similar-movies" : "similar-series",
+    title: similarTitle,
+    kind,
+    sort: "popular",
+    genreIds: gIds || undefined,
+    catalog: kind === "movie" ? "movies" : "series",
+  });
+
   const similarRail = renderRail(
     similarTitle,
-    related
-      .slice(0, 12)
-      .map((card) => renderPosterCard(card, kind, { row: "similar" }))
-      .join(""),
-    undefined,
+    related.map((card) => renderPosterCard(card, kind, { row: "similar" })).join(""),
+    similarMoreHref,
     "similar",
   );
 
+  const castGrid = cast.length
+    ? cast.map((member, index) => renderCastCard(member, index)).join("")
+    : `<div class="empty">بازیگری ثبت نشده</div>`;
+
   const seasonsJson = esc(JSON.stringify(seasons));
-  const infoJson = esc(
-    JSON.stringify({
-      title,
-      originalTitle,
-      overview,
-      genres,
-      year,
-      age,
-      duration,
-      rating,
-      kind,
-      cast: Array.isArray(item.cast) ? item.cast.slice(0, 12) : [],
-    }),
-  );
 
   return `
     <div
@@ -326,28 +436,28 @@ export async function renderDetailScreen(
       data-detail-slug="${esc(slug)}"
       data-detail-title="${esc(title)}"
       data-detail-trailer="${esc(trailer)}"
-      data-detail-info='${infoJson}'
       data-detail-seasons='${seasonsJson}'
+      data-detail-view="main"
     >
-      <section
-        class="detail-stage"
-        style="${
-          backdrop
-            ? `background-image:linear-gradient(to left,rgba(5,7,11,.94) 8%,rgba(5,7,11,.72) 42%,rgba(5,7,11,.28) 78%,rgba(5,7,11,.1) 100%),linear-gradient(180deg,rgba(5,7,11,.2) 0%,rgba(5,7,11,.55) 58%,rgba(5,7,11,.96) 100%),url('${cssUrl(backdrop)}')`
-            : ""
-        }"
-      >
-        <button
-          type="button"
-          class="detail-back"
-          data-tv-focusable
-          data-tv-zone="detail"
-          data-tv-row="detail-back"
-          data-detail-action="back"
-        >${icons.back}<span>بازگشت</span></button>
+      <div class="detail-main-view" data-detail-panel="main">
+        <section
+          class="detail-stage"
+          style="${
+            backdrop
+              ? `background-image:linear-gradient(to left,rgba(5,7,11,.94) 8%,rgba(5,7,11,.72) 42%,rgba(5,7,11,.28) 78%,rgba(5,7,11,.1) 100%),linear-gradient(180deg,rgba(5,7,11,.2) 0%,rgba(5,7,11,.55) 58%,rgba(5,7,11,.96) 100%),url('${cssUrl(backdrop)}')`
+              : ""
+          }"
+        >
+          <button
+            type="button"
+            class="detail-back"
+            data-tv-focusable
+            data-tv-zone="detail"
+            data-tv-row="detail-back"
+            data-detail-action="back"
+          >${icons.back}<span>بازگشت</span></button>
 
-        <div class="detail-stage-inner">
-          <div class="detail-copy">
+          <div class="detail-stage-inner">
             ${originalTitle ? `<p class="detail-original">${esc(originalTitle)}</p>` : ""}
             <h1 class="detail-title">${esc(title)}</h1>
             <div class="detail-meta">${metaBits}</div>
@@ -355,24 +465,74 @@ export async function renderDetailScreen(
             <p class="detail-synopsis">${esc(overview || "بدون خلاصه")}</p>
             <div class="detail-actions">${actions}</div>
           </div>
-        </div>
 
+          <button
+            type="button"
+            class="detail-chevron"
+            data-tv-focusable
+            data-tv-zone="detail"
+            data-tv-row="detail-actions"
+            data-detail-action="scroll-similar"
+            title="مشابه"
+          >${icons.chevronDown}</button>
+        </section>
+
+        <div class="detail-similar" id="detail-similar">
+          ${similarRail || `<div class="empty">مورد مشابهی یافت نشد</div>`}
+        </div>
+      </div>
+
+      <div class="detail-info-view" data-detail-panel="info" hidden>
         <button
           type="button"
-          class="detail-chevron"
+          class="detail-back"
           data-tv-focusable
           data-tv-zone="detail"
-          data-tv-row="detail-actions"
-          data-detail-action="scroll-similar"
-          title="مشابه"
-        >${icons.chevronDown}</button>
-      </section>
+          data-tv-row="detail-back"
+          data-detail-action="info-back"
+        >${icons.back}<span>بازگشت</span></button>
 
-      <div class="detail-similar" id="detail-similar">
-        ${similarRail || `<div class="empty">مورد مشابهی یافت نشد</div>`}
+        <div class="detail-info-inner">
+          <h1 class="detail-info-title">${esc(title)}</h1>
+          <p class="detail-info-synopsis">${esc(overview || "بدون خلاصه")}</p>
+
+          <section class="detail-info-cast">
+            <h2 class="detail-info-heading">بازیگران</h2>
+            <div class="cast-grid">${castGrid}</div>
+          </section>
+
+          <section class="detail-info-meta" aria-label="اطلاعات تکمیلی">
+            ${renderInfoMetaItem("مبدأ", origin || "—")}
+            ${renderInfoMetaItem("زبان‌های صوتی", audio)}
+            ${renderInfoMetaItem("دسته‌بندی", genres || "—")}
+            ${renderInfoMetaItem("تاریخ انتشار", year || "—")}
+            ${renderInfoMetaItem("مدت زمان", duration || "—")}
+            ${renderInfoMetaItem("رده سنی", age || "—")}
+          </section>
+        </div>
       </div>
     </div>
   `;
+}
+
+function setDetailView(page: HTMLElement, view: "main" | "info"): void {
+  page.setAttribute("data-detail-view", view);
+  const main = page.querySelector<HTMLElement>('[data-detail-panel="main"]');
+  const info = page.querySelector<HTMLElement>('[data-detail-panel="info"]');
+  if (main) main.hidden = view !== "main";
+  if (info) info.hidden = view !== "info";
+  invalidateFocusCache();
+  if (view === "info") {
+    const firstCast = info?.querySelector<HTMLElement>(".cast-card[data-tv-focusable]");
+    const back = info?.querySelector<HTMLElement>('[data-detail-action="info-back"]');
+    if (firstCast) focusElement(firstCast);
+    else if (back) focusElement(back);
+    else focusFirst(page);
+    return;
+  }
+  const play = main?.querySelector<HTMLElement>('[data-detail-action="play"]');
+  if (play) focusElement(play);
+  else focusFirst(page);
 }
 
 export function bindDetailScreen(root: HTMLElement): void {
@@ -383,13 +543,7 @@ export function bindDetailScreen(root: HTMLElement): void {
   const slug = page.getAttribute("data-detail-slug") || "";
   const title = page.getAttribute("data-detail-title") || "";
   const trailer = page.getAttribute("data-detail-trailer") || "";
-  let info: Record<string, unknown> = {};
   let seasons: Season[] = [];
-  try {
-    info = JSON.parse(page.getAttribute("data-detail-info") || "{}");
-  } catch {
-    info = {};
-  }
   try {
     seasons = JSON.parse(page.getAttribute("data-detail-seasons") || "[]") as Season[];
   } catch {
@@ -413,6 +567,10 @@ export function bindDetailScreen(root: HTMLElement): void {
       const action = btn.getAttribute("data-detail-action");
       if (action === "back") {
         navigate(kind === "movie" ? "movies" : "series");
+        return;
+      }
+      if (action === "info-back") {
+        setDetailView(page, "main");
         return;
       }
       if (action === "scroll-similar") {
@@ -441,10 +599,7 @@ export function bindDetailScreen(root: HTMLElement): void {
             toast("منبع پخش در دسترس نیست");
             return;
           }
-          // Series: open seasons sheet for episode pick
-          btn.closest(".detail-page")
-            ?.querySelector<HTMLElement>('[data-detail-action="seasons"]')
-            ?.click();
+          page.querySelector<HTMLElement>('[data-detail-action="seasons"]')?.click();
         })();
         return;
       }
@@ -462,30 +617,7 @@ export function bindDetailScreen(root: HTMLElement): void {
         return;
       }
       if (action === "info") {
-        const cast = Array.isArray(info.cast) ? info.cast : [];
-        const castHtml = cast.length
-          ? `<ul class="detail-cast-list">${cast
-              .map((c) => {
-                const row = asRecord(c);
-                return `<li><strong>${esc(str(row.name))}</strong>${row.character ? ` — ${esc(str(row.character))}` : ""}</li>`;
-              })
-              .join("")}</ul>`
-          : `<p class="muted">بازیگری ثبت نشده</p>`;
-        openOverlay(
-          modalHost,
-          "اطلاعات بیشتر",
-          `
-            <p class="detail-sheet-syn">${esc(str(info.overview) || "بدون خلاصه")}</p>
-            <div class="detail-sheet-grid">
-              <div><span class="muted">ژانر</span><div>${esc(str(info.genres) || "—")}</div></div>
-              <div><span class="muted">سال</span><div>${esc(str(info.year) || "—")}</div></div>
-              <div><span class="muted">رده سنی</span><div>${esc(str(info.age) || "—")}</div></div>
-              <div><span class="muted">مدت</span><div>${esc(str(info.duration) || "—")}</div></div>
-            </div>
-            <h3>بازیگران</h3>
-            ${castHtml}
-          `,
-        );
+        setDetailView(page, "info");
         return;
       }
       if (action === "comments") {
@@ -494,18 +626,6 @@ export function bindDetailScreen(root: HTMLElement): void {
           "دیدگاه‌ها",
           `<p class="muted">بخش دیدگاه‌ها به‌زودی در نسخه TV فعال می‌شود. فعلاً می‌توانید از سایت اصلی نظر بگذارید.</p>`,
         );
-        return;
-      }
-      if (action === "like") {
-        btn.classList.toggle("is-active");
-        page.querySelector('[data-detail-action="dislike"]')?.classList.remove("is-active");
-        toast("پسندیده شد");
-        return;
-      }
-      if (action === "dislike") {
-        btn.classList.toggle("is-active");
-        page.querySelector('[data-detail-action="like"]')?.classList.remove("is-active");
-        toast("ثبت شد");
         return;
       }
       if (action === "seasons") {

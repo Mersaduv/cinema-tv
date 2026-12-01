@@ -120,6 +120,13 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       }
       if (getRoute().name === "detail") {
         event.preventDefault();
+        const infoBack = document.querySelector<HTMLElement>(
+          '.detail-page[data-detail-view="info"] [data-detail-action="info-back"]',
+        );
+        if (infoBack) {
+          infoBack.click();
+          return;
+        }
         const kind = getRoute().kind;
         navigate(kind === "series" ? "series" : "movies");
         return;

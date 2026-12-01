@@ -15,10 +15,11 @@ type PollerOptions = {
   tvToken: string;
   onText?: (value: string) => void;
   onStatus?: (line: string) => void;
+  onPaired?: () => void;
 };
 
-/** Poll cadence — keep short; cache-backed queue makes this cheap. */
-const POLL_MS = 80;
+/** Poll cadence — keep short for snappy remote → TV latency. */
+const POLL_MS = 50;
 
 /**
  * Fast poll loop for interim HTTP transport.
@@ -31,8 +32,15 @@ export class CommandPoller {
   private seen = new Set<string>();
   private inflight = false;
   private stopped = true;
+  private pairedNotified = false;
 
   constructor(private readonly options: PollerOptions) {}
+
+  private notifyPaired(): void {
+    if (this.pairedNotified) return;
+    this.pairedNotified = true;
+    this.options.onPaired?.();
+  }
 
   start(): void {
     this.stop();
@@ -90,9 +98,7 @@ export class CommandPoller {
           // prevent unbounded growth
           this.seen = new Set(Array.from(this.seen).slice(-200));
         }
-        (
-          window as Window & { __cinemaMarkPaired?: () => void }
-        ).__cinemaMarkPaired?.();
+        this.notifyPaired();
         this.apply(event);
       }
     } catch (error) {
@@ -121,9 +127,21 @@ export class CommandPoller {
         const modal = document.querySelector(".modal-overlay");
         if (modal) {
           (modal.querySelector('[data-action="close"]') as HTMLElement | null)?.click();
-        } else {
-          navigate("home");
+          return;
         }
+        const detailSheet = document.querySelector(".detail-overlay");
+        if (detailSheet) {
+          (detailSheet.querySelector('[data-action="close-detail-sheet"]') as HTMLElement | null)?.click();
+          return;
+        }
+        const infoBack = document.querySelector<HTMLElement>(
+          '.detail-page[data-detail-view="info"] [data-detail-action="info-back"]',
+        );
+        if (infoBack) {
+          infoBack.click();
+          return;
+        }
+        navigate("home");
       }
       return;
     }

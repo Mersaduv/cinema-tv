@@ -1,7 +1,7 @@
-import { REMOTE_PUBLIC_BASE } from "../config";
+import { API_BASE_URL, REMOTE_PUBLIC_BASE } from "../config";
 import { apiPost } from "../lib/api";
 import { CommandPoller } from "../lib/commandPoller";
-import { focusFirst } from "../lib/focus";
+import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
 import { navigate } from "../lib/router";
 
 export type RemoteSessionPayload = {
@@ -18,15 +18,22 @@ type PairingController = {
   close: () => void;
 };
 
+const STORAGE_KEY = "cinema-tv-remote-session-v1";
+
 let active: PairingController | null = null;
 let poller: CommandPoller | null = null;
-let pairedBannerShown = false;
+let cachedSession: RemoteSessionPayload | null = null;
+let statusTimer: number | null = null;
 
 function startPoller(sessionId: string, tvToken: string): void {
   poller?.stop();
   poller = new CommandPoller({
     sessionId,
     tvToken,
+    onPaired: () => {
+      const overlay = document.querySelector<HTMLElement>(".modal-overlay[data-pairing-modal]");
+      if (overlay) showConnected(overlay);
+    },
     onText: (value) => {
       navigate(`search`);
       window.setTimeout(() => {
@@ -50,23 +57,159 @@ function qrImageUrl(content: string): string {
   return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(content)}`;
 }
 
-function markPaired(overlay: HTMLElement): void {
-  if (pairedBannerShown) return;
-  pairedBannerShown = true;
+function loadStoredSession(): RemoteSessionPayload | null {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RemoteSessionPayload;
+    if (!parsed?.sessionId || !parsed?.tvToken || !parsed?.pairingCode) return null;
+    if (parsed.pairingExpiresAt) {
+      const exp = Date.parse(parsed.pairingExpiresAt);
+      // Allow reuse while pairing window still valid, or if already paired (no hard expiry on token here).
+      if (Number.isFinite(exp) && exp < Date.now() - 60_000 && parsed.status !== "paired") {
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function storeSession(session: RemoteSessionPayload): void {
+  cachedSession = session;
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // ignore quota / private mode
+  }
+}
+
+function clearStoredSession(): void {
+  cachedSession = null;
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function stopStatusPoll(): void {
+  if (statusTimer !== null) {
+    window.clearTimeout(statusTimer);
+    statusTimer = null;
+  }
+}
+
+async function fetchSessionStatus(
+  sessionId: string,
+  tvToken: string,
+): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/tv/sessions/${encodeURIComponent(sessionId)}/heartbeat`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${tvToken}`,
+          "X-Cinema-TV-Token": tvToken,
+        },
+        cache: "no-store",
+      },
+    );
+    const json = (await response.json()) as {
+      success?: boolean;
+      data?: { status?: string };
+    };
+    if (!response.ok || !json.success) return null;
+    return json.data?.status || null;
+  } catch {
+    return null;
+  }
+}
+
+function showConnected(overlay: HTMLElement): void {
+  if (overlay.getAttribute("data-paired") === "1") return;
+  overlay.setAttribute("data-paired", "1");
+  stopStatusPoll();
+
+  if (cachedSession) {
+    storeSession({ ...cachedSession, status: "paired" });
+  }
+
   const body = overlay.querySelector("#pairing-body");
-  if (!body) return;
-  const note = document.createElement("p");
-  note.className = "ok-banner";
-  note.textContent = "گوشی متصل شد — می‌توانید با ریموت کنترل کنید.";
-  body.prepend(note);
+  const actions = overlay.querySelector(".modal-actions");
+  if (body) {
+    body.innerHTML = `
+      <div class="pairing-connected">
+        <p class="ok-banner pairing-connected-msg">متصل شدید</p>
+        <p class="muted pairing-connected-sub">گوشی به تلویزیون وصل شد — با ریموت کنترل کنید.</p>
+      </div>
+    `;
+  }
+  if (actions) {
+    actions.innerHTML = `
+      <button
+        type="button"
+        class="btn primary"
+        data-tv-focusable
+        data-tv-zone="modal"
+        data-tv-row="modal-actions"
+        data-tv-autofocus="1"
+        data-action="close"
+      >ادامه</button>
+    `;
+  }
+  invalidateFocusCache();
+  const cont = overlay.querySelector<HTMLElement>('[data-action="close"]');
+  if (cont) focusElement(cont);
+  else focusFirst(overlay);
+}
+
+function startStatusPoll(overlay: HTMLElement, session: RemoteSessionPayload): void {
+  stopStatusPoll();
+  if (session.status === "paired") {
+    showConnected(overlay);
+    return;
+  }
+
+  const tick = async () => {
+    if (!overlay.isConnected) return;
+    const status = await fetchSessionStatus(session.sessionId, session.tvToken);
+    if (!overlay.isConnected) return;
+    if (status === "paired") {
+      showConnected(overlay);
+      return;
+    }
+    statusTimer = window.setTimeout(() => {
+      void tick();
+    }, 120);
+  };
+  void tick();
 }
 
 export async function openPairingModal(host: HTMLElement): Promise<void> {
+  // If already open, just focus it — do not mint a new code.
+  const existing = host.querySelector<HTMLElement>(".modal-overlay[data-pairing-modal]");
+  if (existing) {
+    existing.hidden = false;
+    invalidateFocusCache();
+    if (existing.getAttribute("data-paired") === "1") {
+      const cont = existing.querySelector<HTMLElement>('[data-action="close"]');
+      if (cont) focusElement(cont);
+      else focusFirst(existing);
+    } else {
+      focusFirst(existing);
+    }
+    return;
+  }
+
   active?.close();
-  pairedBannerShown = false;
 
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay";
+  overlay.setAttribute("data-pairing-modal", "1");
   overlay.innerHTML = `
     <div class="modal-card" role="dialog" aria-modal="true" aria-label="ریموت مجازی">
       <div class="modal-header">
@@ -74,7 +217,7 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
         <span class="muted">گوشی را به تلویزیون وصل کنید</span>
       </div>
       <div class="modal-body" id="pairing-body">
-        <p class="muted">در حال ساخت نشست...</p>
+        <p class="muted">در حال آماده‌سازی...</p>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close">بستن</button>
@@ -87,12 +230,17 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
   host.appendChild(overlay);
 
   const body = overlay.querySelector("#pairing-body") as HTMLElement;
-  let session: RemoteSessionPayload | null = null;
+  let session: RemoteSessionPayload | null = cachedSession || loadStoredSession();
   let fullscreen = false;
 
   const renderSession = () => {
     if (!session) {
       body.innerHTML = `<p class="muted">نشست در دسترس نیست</p>`;
+      return;
+    }
+
+    if (overlay.getAttribute("data-paired") === "1" || session.status === "paired") {
+      showConnected(overlay);
       return;
     }
 
@@ -120,10 +268,40 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
           <div class="code-box">${toFaDigits(session.pairingCode)}</div>
           <p class="muted">این کد را در ریموت گوشی وارد کنید</p>
           <p class="muted">انقضا: ${new Date(session.pairingExpiresAt).toLocaleTimeString("fa-IR")}</p>
-          <p class="muted mono">API session: ${session.sessionId.slice(0, 8)}…</p>
         </div>
       </div>
     `;
+  };
+
+  const applySession = (next: RemoteSessionPayload, fromRefresh = false) => {
+    if (!next.remoteUrl) {
+      next.remoteUrl = `${REMOTE_PUBLIC_BASE}/remote?code=${next.pairingCode}`;
+    }
+    if (!next.qrUrl) {
+      next.qrUrl = `${REMOTE_PUBLIC_BASE}/remote#ticket=`;
+    }
+    if (fromRefresh) {
+      next.status = "pairing";
+      overlay.removeAttribute("data-paired");
+      // Restore default actions after a refresh from connected state.
+      const actions = overlay.querySelector(".modal-actions");
+      if (actions && !actions.querySelector('[data-action="refresh"]')) {
+        actions.innerHTML = `
+          <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close">بستن</button>
+          <button type="button" class="btn primary" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="refresh">دریافت کد جدید</button>
+          <button type="button" class="btn danger" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="qr-full">QR تمام صفحه</button>
+        `;
+      }
+    }
+    session = next;
+    storeSession(next);
+    if (next.sessionId && next.tvToken) {
+      startPoller(next.sessionId, next.tvToken);
+      startStatusPoll(overlay, next);
+    }
+    fullscreen = false;
+    renderSession();
+    focusFirst(overlay);
   };
 
   const createOrRefresh = async (refresh = false) => {
@@ -146,28 +324,17 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
     );
 
     if (!result.ok || !result.data) {
+      if (!refresh) clearStoredSession();
       body.innerHTML = `
         <p class="error">${result.message || "ساخت نشست ناموفق بود"}</p>
         <p class="muted">کد وضعیت: ${result.status || 0}</p>
-        <p class="muted">اگر از پورت ۵۱۷۴ باز کرده‌اید، API باید روی :۸۰۰۶ در دسترس باشد.</p>
         <button type="button" class="btn primary" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-retry" data-action="retry">تلاش دوباره</button>
       `;
+      focusFirst(overlay);
       return;
     }
 
-    session = result.data;
-    if (!session.remoteUrl) {
-      session.remoteUrl = `${REMOTE_PUBLIC_BASE}/remote?code=${session.pairingCode}`;
-    }
-    if (!session.qrUrl) {
-      session.qrUrl = `${REMOTE_PUBLIC_BASE}/remote#ticket=`;
-    }
-    if (session.sessionId && session.tvToken) {
-      startPoller(session.sessionId, session.tvToken);
-    }
-    fullscreen = false;
-    renderSession();
-    focusFirst(overlay);
+    applySession(result.data, refresh);
   };
 
   const onClick = (event: Event) => {
@@ -185,6 +352,7 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
   };
 
   const close = () => {
+    stopStatusPoll();
     overlay.removeEventListener("click", onClick);
     overlay.remove();
     active = null;
@@ -193,11 +361,27 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
   overlay.addEventListener("click", onClick);
   active = { close };
   focusFirst(overlay);
-  await createOrRefresh(false);
 
-  // Expose helper for command poller to mark paired
-  (window as Window & { __cinemaMarkPaired?: () => void }).__cinemaMarkPaired = () =>
-    markPaired(overlay);
+  // Reuse existing session/code when opening from sidebar — only mint on first open or refresh.
+  if (session?.sessionId && session.tvToken && session.pairingCode) {
+    applySession(session, false);
+    // Confirm live status (paired / still pairing / dead).
+    void (async () => {
+      const status = await fetchSessionStatus(session!.sessionId, session!.tvToken);
+      if (!overlay.isConnected) return;
+      if (status === "paired") {
+        showConnected(overlay);
+        return;
+      }
+      if (status === null && session!.status !== "paired") {
+        // Token invalid / session gone → mint once.
+        clearStoredSession();
+        await createOrRefresh(false);
+      }
+    })();
+  } else {
+    await createOrRefresh(false);
+  }
 }
 
 export function closePairingModal(): void {
