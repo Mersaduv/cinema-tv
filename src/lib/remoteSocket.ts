@@ -52,10 +52,16 @@ export class RemoteSocket {
   async start(): Promise<void> {
     if (this.startInflight) return this.startInflight;
     this.intentionalClose = false;
-    this.startInflight = this.startOnce().finally(() => {
-      this.startInflight = null;
+    // Avoid Promise.finally — cinema-tv tsconfig lib is ES2017.
+    const run = this.startOnce().then(
+      () => undefined,
+      () => undefined,
+    );
+    this.startInflight = run;
+    void run.then(() => {
+      if (this.startInflight === run) this.startInflight = null;
     });
-    return this.startInflight;
+    return run;
   }
 
   private async startOnce(): Promise<void> {
