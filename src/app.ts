@@ -23,7 +23,12 @@ import { bindSearchScreen, renderSearchScreen } from "./screens/search";
 import { renderSettingsScreen } from "./screens/settings";
 import { bindHeroFocus } from "./ui/hero";
 import { closePairingModal, openPairingModal } from "./ui/pairingModal";
-import { bindShellNavigation, renderShell } from "./ui/shell";
+import {
+  applyRemoteButtonState,
+  bindShellNavigation,
+  renderShell,
+  setRemoteButtonConnected,
+} from "./ui/shell";
 
 let autoPairingOpened = false;
 
@@ -39,6 +44,16 @@ function bindRemoteButtons(root: HTMLElement): void {
 export async function mountApp(root: HTMLElement): Promise<void> {
   startRouter();
   bindShellNavigation(root);
+  // Restore green remote affordance if a paired session is already in storage.
+  try {
+    const raw = sessionStorage.getItem("cinema-tv-remote-session-v1");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { status?: string };
+      if (parsed?.status === "paired") setRemoteButtonConnected(true);
+    }
+  } catch {
+    // ignore
+  }
 
   const render = async (route: RouteState) => {
     if (route.name === "diag") {
@@ -85,6 +100,7 @@ export async function mountApp(root: HTMLElement): Promise<void> {
 
     root.innerHTML = renderShell(shellActive, main);
     invalidateFocusCache();
+    applyRemoteButtonState(root);
     bindRemoteButtons(root);
     if (route.name === "home") {
       bindHeroFocus(root);

@@ -90,41 +90,58 @@ a { color: var(--accent-soft); }
 }
 
 .tv-sidebar {
-  width: 220px;
-  flex: 0 0 220px;
+  /* Collapsed: icons only */
+  --sidebar-w: 76px;
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
   background: rgba(6, 9, 14, 0.96);
   border-left: 1px solid var(--border);
   backdrop-filter: blur(18px);
   display: flex;
   flex-direction: column;
-  /* Extra inset so yellow focus ring never clips at edges */
-  padding: 24px 14px;
+  align-items: stretch;
+  padding: 20px 10px;
   position: sticky;
   top: 0;
   height: 100vh;
+  overflow: hidden;
+  transition: width 0.22s ease, flex-basis 0.22s ease, padding 0.22s ease;
+  z-index: 5;
+}
+
+/* Expand on mouse hover or TV/keyboard focus inside sidebar */
+.tv-sidebar:hover,
+.tv-sidebar:focus-within,
+.tv-sidebar:has(.is-focused) {
+  --sidebar-w: 220px;
+  padding: 20px 14px;
   overflow: visible;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 22px;
-  padding: 4px 8px;
+  justify-content: center;
+  margin-bottom: 20px;
+  padding: 4px 0;
+  min-height: 64px;
 }
 
 .brand-logo {
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 14px;
   background: #000;
+  flex-shrink: 0;
+  transition: width 0.22s ease, height 0.22s ease;
 }
 
-.brand-text {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+.tv-sidebar:hover .brand-logo,
+.tv-sidebar:focus-within .brand-logo,
+.tv-sidebar:has(.is-focused) .brand-logo {
+  width: 64px;
+  height: 64px;
 }
 
 .tv-nav {
@@ -132,6 +149,7 @@ a { color: var(--accent-soft); }
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  min-height: 0;
 }
 
 .nav-item, .remote-btn, button, .btn {
@@ -151,13 +169,42 @@ a { color: var(--accent-soft); }
 .nav-item {
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 14px 10px;
+  transition: gap 0.18s ease, padding 0.18s ease, justify-content 0.18s ease;
+}
+
+.tv-sidebar:hover .nav-item,
+.tv-sidebar:focus-within .nav-item,
+.tv-sidebar:has(.is-focused) .nav-item {
+  justify-content: flex-start;
   gap: 10px;
+  padding: 14px 16px;
 }
 
 .nav-icon {
   display: inline-flex;
   width: 22px;
+  flex-shrink: 0;
   opacity: 0.92;
+}
+
+.nav-label {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: max-width 0.2s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+.tv-sidebar:hover .nav-label,
+.tv-sidebar:focus-within .nav-label,
+.tv-sidebar:has(.is-focused) .nav-label {
+  max-width: 140px;
+  opacity: 1;
+  transform: translateX(0);
 }
 
 .nav-item.active {
@@ -175,11 +222,29 @@ a { color: var(--accent-soft); }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0;
   background: var(--danger);
   color: #fff;
   margin-top: 12px;
   font-weight: 700;
+  padding: 14px 10px;
+  transition: gap 0.18s ease, padding 0.18s ease, background 0.2s ease;
+}
+
+.tv-sidebar:hover .remote-btn,
+.tv-sidebar:focus-within .remote-btn,
+.tv-sidebar:has(.is-focused) .remote-btn {
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.remote-btn.is-connected {
+  background: #16a34a;
+  color: #fff;
+}
+
+.remote-btn.is-connected:hover {
+  background: #15803d;
 }
 
 .nav-item:focus,
@@ -207,6 +272,11 @@ a { color: var(--accent-soft); }
 
 .remote-btn.is-focused {
   background: var(--danger);
+  color: #fff;
+}
+
+.remote-btn.is-connected.is-focused {
+  background: #16a34a;
   color: #fff;
 }
 

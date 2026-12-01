@@ -9,6 +9,7 @@ import {
   recoverPairingModalFocus,
   setPairingActionRunner,
 } from "./pairingActions";
+import { setRemoteButtonConnected } from "./shell";
 
 export type RemoteSessionPayload = {
   sessionId: string;
@@ -56,6 +57,7 @@ function onPairedUi(): void {
 export function handleRemoteDisconnected(reason = "remote_left"): void {
   if (remintInFlight) return;
   remintInFlight = true;
+  setRemoteButtonConnected(false);
   void (async () => {
     try {
       stopTransports();
@@ -349,6 +351,7 @@ function startPairedWatch(sessionId: string, tvToken: string): void {
 function showConnected(overlay: HTMLElement): void {
   const already = overlay.getAttribute("data-paired") === "1";
   overlay.setAttribute("data-paired", "1");
+  setRemoteButtonConnected(true);
   stopStatusPoll();
   if (!already) void ensureGuestProfile();
 

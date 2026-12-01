@@ -1,4 +1,3 @@
-import { APP_NAME } from "../config";
 import type { RouteName } from "../lib/router";
 import { navigate } from "../lib/router";
 import { icons } from "./icons";
@@ -12,16 +11,29 @@ const NAV: Array<{ id: RouteName; label: string; hash: string; icon: string }> =
   { id: "series", label: "سریال‌ها", hash: "#/series", icon: icons.series },
   { id: "collections", label: "کالکشن‌ها", hash: "#/collections", icon: icons.collections },
   { id: "history", label: "پخش شده", hash: "#/history", icon: icons.history },
-  { id: "settings", label: "تنظیمات", hash: "#/settings", icon: icons.settings },
 ];
+
+/** Survives shell re-renders on route change. */
+let remotePairedUi = false;
+
+export function setRemoteButtonConnected(on: boolean): void {
+  remotePairedUi = !!on;
+  applyRemoteButtonState();
+}
+
+export function applyRemoteButtonState(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLElement>(".remote-btn[data-action='open-remote']").forEach((btn) => {
+    btn.classList.toggle("is-connected", remotePairedUi);
+    btn.title = remotePairedUi ? "ریموت متصل" : "ریموت";
+  });
+}
 
 export function renderShell(active: RouteName, mainHtml: string): string {
   return `
     <div class="tv-app">
       <aside class="tv-sidebar" aria-label="منوی اصلی">
         <div class="brand">
-          <img class="brand-logo" src="./cinema_logo.png" alt="${APP_NAME}" />
-          <span class="brand-text">${APP_NAME}</span>
+          <img class="brand-logo" src="./cinema_logo.png" alt="Cinema" />
         </div>
         <nav class="tv-nav">
           ${NAV.map(
@@ -38,7 +50,15 @@ export function renderShell(active: RouteName, mainHtml: string): string {
             `,
           ).join("")}
         </nav>
-        <button type="button" class="remote-btn" data-tv-focusable data-tv-zone="sidebar" data-tv-row="sidebar" data-action="open-remote" title="ریموت">
+        <button
+          type="button"
+          class="remote-btn${remotePairedUi ? " is-connected" : ""}"
+          data-tv-focusable
+          data-tv-zone="sidebar"
+          data-tv-row="sidebar"
+          data-action="open-remote"
+          title="${remotePairedUi ? "ریموت متصل" : "ریموت"}"
+        >
           <span class="nav-icon">${icons.remote}</span>
           <span class="nav-label">ریموت</span>
         </button>
