@@ -3,7 +3,8 @@ import { apiPost } from "../lib/api";
 import { CommandPoller } from "../lib/commandPoller";
 import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
 import { ensureGuestProfile } from "../lib/guestProfile";
-import { navigate } from "../lib/router";
+import { getRoute, navigate, onRouteChange } from "../lib/router";
+import { RemoteSocket } from "../lib/remoteSocket";
 
 export type RemoteSessionPayload = {
   sessionId: string;
@@ -23,18 +24,26 @@ const STORAGE_KEY = "cinema-tv-remote-session-v1";
 
 let active: PairingController | null = null;
 let poller: CommandPoller | null = null;
+let remoteSocket: RemoteSocket | null = null;
+let routeUnsub: (() => void) | null = null;
 let cachedSession: RemoteSessionPayload | null = null;
 let statusTimer: number | null = null;
 
+function onPairedUi(): void {
+  const overlay = document.querySelector<HTMLElement>(".modal-overlay[data-pairing-modal]");
+  if (overlay) showConnected(overlay);
+}
+
 function startPoller(sessionId: string, tvToken: string): void {
   poller?.stop();
+  remoteSocket?.stop();
+  routeUnsub?.();
+  routeUnsub = null;
+
   poller = new CommandPoller({
     sessionId,
     tvToken,
-    onPaired: () => {
-      const overlay = document.querySelector<HTMLElement>(".modal-overlay[data-pairing-modal]");
-      if (overlay) showConnected(overlay);
-    },
+    onPaired: onPairedUi,
     onText: (value) => {
       navigate(`search`);
       window.setTimeout(() => {
@@ -48,6 +57,34 @@ function startPoller(sessionId: string, tvToken: string): void {
     },
   });
   poller.start();
+
+  // movie.af-style persistent WS (HTTP poll remains as fallback + dedup).
+  remoteSocket = new RemoteSocket({
+    sessionId,
+    tvToken,
+    onPaired: onPairedUi,
+    onEvents: (events) => {
+      for (const event of events) poller?.applyEvent(event);
+    },
+  });
+  void remoteSocket.start();
+
+  const publish = () => {
+    const route = getRoute();
+    const screen =
+      route.name === "detail"
+        ? route.kind === "series"
+          ? "series_details"
+          : "movie_details"
+        : route.name === "category"
+          ? "category"
+          : route.name;
+    remoteSocket?.publishScreenState(screen, {
+      title: route.title || route.slug || "",
+    });
+  };
+  publish();
+  routeUnsub = onRouteChange(() => publish());
 }
 
 function toFaDigits(value: string): string {

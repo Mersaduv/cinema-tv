@@ -105,13 +105,24 @@ export class CommandPoller {
           this.seen = new Set(Array.from(this.seen).slice(-200));
         }
         this.notifyPaired();
-        this.apply(event);
+        this.applyEvent(event);
       }
     } catch (error) {
       this.options.onStatus?.(error instanceof Error ? error.message : "poll failed");
     } finally {
       this.inflight = false;
     }
+  }
+
+  /** Apply one normalized event (HTTP poll or WS wire). */
+  applyEvent(event: RemoteEvent): void {
+    if (this.seen.has(event.eventId)) return;
+    this.seen.add(event.eventId);
+    if (this.seen.size > 400) {
+      this.seen = new Set(Array.from(this.seen).slice(-200));
+    }
+    this.notifyPaired();
+    this.apply(event);
   }
 
   private apply(event: RemoteEvent): void {
