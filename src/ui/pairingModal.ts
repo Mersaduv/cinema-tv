@@ -51,7 +51,7 @@ function onPairedUi(): void {
 
 /**
  * Phone left / browser closed / session kicked.
- * Stop transports, clear local session, open pairing with a fresh code.
+ * Instant UX: tear down + remint first; HTTP cleanup is best-effort in parallel.
  */
 export function handleRemoteDisconnected(reason = "remote_left"): void {
   if (remintInFlight) return;
@@ -62,27 +62,25 @@ export function handleRemoteDisconnected(reason = "remote_left"): void {
       stopStatusPoll();
 
       const previous = cachedSession || loadStoredSession();
-      // Best-effort end — may already be ended by phone leave API.
-      if (previous?.sessionId && previous.tvToken) {
-        try {
-          await fetch(
-            `${API_BASE_URL}/tv/sessions/${encodeURIComponent(previous.sessionId)}`,
-            {
-              method: "DELETE",
-              headers: {
-                Accept: "application/json",
-                Authorization: `Bearer ${previous.tvToken}`,
-                "X-Cinema-TV-Token": previous.tvToken,
-              },
-              cache: "no-store",
-              keepalive: true,
-            },
-          );
-        } catch {
-          // ignore
-        }
-      }
       clearStoredSession();
+      cachedSession = null;
+
+      // Fire-and-forget session end — do not block the new pairing modal.
+      if (previous?.sessionId && previous.tvToken) {
+        void fetch(
+          `${API_BASE_URL}/tv/sessions/${encodeURIComponent(previous.sessionId)}`,
+          {
+            method: "DELETE",
+            headers: {
+              Accept: "application/json",
+              Authorization: `Bearer ${previous.tvToken}`,
+              "X-Cinema-TV-Token": previous.tvToken,
+            },
+            cache: "no-store",
+            keepalive: true,
+          },
+        ).catch(() => undefined);
+      }
 
       const host =
         document.querySelector<HTMLElement>("#modal-root") ||
@@ -94,6 +92,16 @@ export function handleRemoteDisconnected(reason = "remote_left"): void {
         ".modal-overlay[data-pairing-modal]",
       );
       if (existing) {
+        // Instant feedback before network remint completes.
+        const body = existing.querySelector("#pairing-body");
+        if (body) {
+          body.innerHTML = `
+            <div class="pairing-connected">
+              <p class="ok-banner pairing-connected-msg">ریموت قطع شد</p>
+              <p class="muted pairing-connected-sub">در حال صدور کد جدید…</p>
+            </div>
+          `;
+        }
         existing.remove();
         active = null;
       }
@@ -313,22 +321,29 @@ async function fetchSessionStatus(
   }
 }
 
-/** While paired, poll lightly so a silent phone leave still remints the code. */
+/**
+ * Safety net while paired: WS usually delivers remote_left instantly.
+ * Keep a light HTTP watch for silent kills (OS force-close without leave).
+ */
 function startPairedWatch(sessionId: string, tvToken: string): void {
   stopStatusPoll();
+  let ticks = 0;
   const tick = async () => {
     const status = await fetchSessionStatus(sessionId, tvToken);
     if (status === "ended") {
       handleRemoteDisconnected("session_ended");
       return;
     }
+    ticks += 1;
+    // Faster for the first ~15s after pair, then relax.
+    const delay = ticks < 10 ? 1200 : 3500;
     statusTimer = window.setTimeout(() => {
       void tick();
-    }, 4500);
+    }, delay);
   };
   statusTimer = window.setTimeout(() => {
     void tick();
-  }, 4500);
+  }, 1200);
 }
 
 function showConnected(overlay: HTMLElement): void {

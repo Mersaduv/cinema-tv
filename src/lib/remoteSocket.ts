@@ -30,9 +30,12 @@ type SocketOptions = {
  */
 export class RemoteSocket {
   private socket: WebSocket | null = null;
+  private socketGen = 0;
   private peer: RemotePeer | null = null;
   private intentionalClose = false;
   private reconnectTimer: number | null = null;
+  private reconnectAttempt = 0;
+  private startInflight: Promise<void> | null = null;
   private pairedNotified = false;
   private realtimeUp = false;
   private wsUp = false;
@@ -47,10 +50,20 @@ export class RemoteSocket {
   }
 
   async start(): Promise<void> {
+    if (this.startInflight) return this.startInflight;
     this.intentionalClose = false;
+    this.startInflight = this.startOnce().finally(() => {
+      this.startInflight = null;
+    });
+    return this.startInflight;
+  }
+
+  private async startOnce(): Promise<void> {
+    this.detachSocket();
     try {
       const joined = await this.join();
       await this.open(joined.tvWsUrl);
+      this.reconnectAttempt = 0;
     } catch (error) {
       this.wsUp = false;
       this.peerUp = false;
@@ -71,11 +84,31 @@ export class RemoteSocket {
     }
     this.peer?.disconnect();
     this.peer = null;
-    this.socket?.close();
-    this.socket = null;
+    this.detachSocket();
     this.wsUp = false;
     this.peerUp = false;
     this.markDown();
+  }
+
+  private detachSocket(): void {
+    const ws = this.socket;
+    this.socketGen += 1;
+    this.socket = null;
+    if (!ws) return;
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
+    try {
+      if (
+        ws.readyState === WebSocket.OPEN ||
+        ws.readyState === WebSocket.CONNECTING
+      ) {
+        ws.close();
+      }
+    } catch {
+      // ignore
+    }
   }
 
   send(message: Record<string, unknown>): void {
@@ -168,14 +201,17 @@ export class RemoteSocket {
       this.options.onRemoteLeft?.({ reason, immediate: true });
       return;
     }
-    // Grace — phone may briefly reconnect (refresh / network blip).
+    // Short grace only for soft peer_left (network blip / WS restart).
+    // Intentional leave arrives as remote_left and skips this path.
     this.clearRemoteGoneTimer();
     this.remoteGoneTimer = window.setTimeout(() => {
       this.remoteGoneTimer = null;
       if (this.intentionalClose || this.remoteLeftFired) return;
+      // Phone came back on peer/WS during grace — abort remint.
+      if (this.peerUp || this.wsUp) return;
       this.remoteLeftFired = true;
       this.options.onRemoteLeft?.({ reason, immediate: false });
-    }, 2200);
+    }, 700);
   }
 
   private ingest(parsed: Record<string, unknown>): void {
@@ -203,7 +239,8 @@ export class RemoteSocket {
         return;
       }
       if (state === "peer_left" && role === "phone") {
-        this.fireRemoteLeft("peer_left", false);
+        // Soft signal — brief grace; abort if phone reappears.
+        this.fireRemoteLeft(reason || "peer_left", false);
         return;
       }
       return;
@@ -253,11 +290,15 @@ export class RemoteSocket {
   }
 
   private open(url: string): Promise<void> {
+    const gen = this.socketGen + 1;
+    this.socketGen = gen;
+
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url);
       this.socket = ws;
       let settled = false;
       ws.onopen = () => {
+        if (gen !== this.socketGen) return;
         this.options.onStatus?.("WS متصل");
         this.wsUp = true;
         this.refreshRealtime();
@@ -265,18 +306,21 @@ export class RemoteSocket {
         resolve();
       };
       ws.onerror = () => {
+        if (gen !== this.socketGen) return;
         if (!settled) {
           settled = true;
           reject(new Error("TV websocket error"));
         }
       };
       ws.onclose = () => {
+        if (gen !== this.socketGen) return; // stale — do not storm
         this.socket = null;
         this.wsUp = false;
         this.refreshRealtime();
         if (!this.intentionalClose) this.scheduleReconnect();
       };
       ws.onmessage = (event) => {
+        if (gen !== this.socketGen) return;
         try {
           const parsed = JSON.parse(String(event.data)) as Record<string, unknown>;
           if (parsed.type === "signal" && parsed.payload && typeof parsed.payload === "object") {
@@ -306,10 +350,15 @@ export class RemoteSocket {
 
   private scheduleReconnect(): void {
     if (this.intentionalClose || this.reconnectTimer !== null) return;
-    // Fast relay recovery — keep the movie.af-style instant path alive.
+    if (this.startInflight) return;
+    this.reconnectAttempt += 1;
+    const delay = Math.min(
+      8000,
+      400 * Math.pow(1.7, Math.min(this.reconnectAttempt, 8)),
+    );
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       void this.start();
-    }, 350);
+    }, delay);
   }
 }
