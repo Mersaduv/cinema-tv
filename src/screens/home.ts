@@ -98,7 +98,7 @@ export async function renderHomeScreen(): Promise<string> {
     .join("");
 
   return `
-    <div class="page home-page">
+    <div class="page home-page movie-section">
       <div id="tv-hero-host">${hero}</div>
       ${rails || `<div class="empty">محتوایی برای نمایش نیست.</div>`}
     </div>

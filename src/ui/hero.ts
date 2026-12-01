@@ -19,6 +19,7 @@ let pendingMeta: HeroCardMeta | null = null;
 export function emptyHeroHtml(): string {
   return `
     <section class="tv-hero" id="tv-hero" aria-live="polite">
+      <div class="tv-hero-poster" id="tv-hero-poster" data-hero-poster></div>
       <div class="tv-hero-copy">
         <p class="eyebrow">Cinema</p>
         <h1 class="tv-hero-title" data-hero-title>یک عنوان را انتخاب کنید</h1>
@@ -35,7 +36,6 @@ export function emptyHeroHtml(): string {
         </div>
         <p class="muted" data-hero-hint>با ریموت یا کلیدهای جهت‌دار روی کارت‌ها حرکت کنید.</p>
       </div>
-      <div class="tv-hero-poster" id="tv-hero-poster" data-hero-poster></div>
     </section>
   `;
 }
@@ -70,9 +70,12 @@ export function renderHeroFromMeta(meta: HeroCardMeta): string {
   return `
     <section class="tv-hero" id="tv-hero" aria-live="polite" style="${
       backdrop
-        ? `background-image:linear-gradient(90deg,rgba(5,7,11,.92) 18%,rgba(5,7,11,.55) 55%,rgba(5,7,11,.2)),url('${escapeAttr(backdrop)}')`
+        ? `background-image:linear-gradient(270deg,rgba(5,7,11,.94) 12%,rgba(5,7,11,.62) 48%,rgba(5,7,11,.28)),url('${escapeAttr(backdrop)}')`
         : ""
     }">
+      <div class="tv-hero-poster" id="tv-hero-poster" data-hero-poster style="${
+        poster ? `background-image:url('${escapeAttr(poster)}')` : ""
+      }"></div>
       <div class="tv-hero-copy">
         <h1 class="tv-hero-title" data-hero-title>${escapeHtml(meta.title || "بدون عنوان")}</h1>
         <div class="tv-hero-chips" data-hero-chips>${chips}</div>
@@ -87,9 +90,6 @@ export function renderHeroFromMeta(meta: HeroCardMeta): string {
           </div>
         </div>
       </div>
-      <div class="tv-hero-poster" id="tv-hero-poster" data-hero-poster style="${
-        poster ? `background-image:url('${escapeAttr(poster)}')` : ""
-      }"></div>
     </section>
   `;
 }
@@ -137,7 +137,7 @@ function paintHero(root: ParentNode, meta: HeroCardMeta): void {
 
   const backdrop = meta.backdrop || meta.poster || "";
   if (backdrop) {
-    hero.style.backgroundImage = `linear-gradient(90deg,rgba(5,7,11,.92) 18%,rgba(5,7,11,.55) 55%,rgba(5,7,11,.2)),url('${backdrop.replace(/'/g, "%27")}')`;
+    hero.style.backgroundImage = `linear-gradient(270deg,rgba(5,7,11,.94) 12%,rgba(5,7,11,.62) 48%,rgba(5,7,11,.28)),url('${backdrop.replace(/'/g, "%27")}')`;
   }
   if (poster) {
     poster.style.backgroundImage = meta.poster ? `url('${meta.poster.replace(/'/g, "%27")}')` : "";

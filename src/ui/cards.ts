@@ -86,7 +86,7 @@ export function renderPosterCard(
   return `
     <button
       type="button"
-      class="poster-card"
+      class="poster-card movie-rail-slide"
       tabindex="0"
       data-tv-focusable
       data-tv-zone="rails"
@@ -99,7 +99,7 @@ export function renderPosterCard(
       <div class="poster-thumb" style="${poster ? `background-image:url('${escapeAttr(poster)}')` : ""}">
         <div class="poster-tags">${tags.map((t) => `<span class="poster-tag">${t}</span>`).join("")}</div>
       </div>
-      <div class="poster-title">${escapeHtml(meta.title || "")}</div>
+      <div class="poster-title movie-poster-title"><span class="movie-poster-title-text">${escapeHtml(meta.title || "")}</span></div>
     </button>
   `;
 }
@@ -109,7 +109,7 @@ export function renderMoreCard(moreHref: string, row: string): string {
   return `
     <button
       type="button"
-      class="poster-card rail-more-card"
+      class="poster-card movie-rail-slide rail-more-card"
       tabindex="0"
       data-tv-focusable
       data-tv-zone="rails"
@@ -122,7 +122,7 @@ export function renderMoreCard(moreHref: string, row: string): string {
           <i></i><i></i><i></i>
         </span>
       </div>
-      <div class="poster-title">مشاهده بیشتر</div>
+      <div class="poster-title movie-poster-title"><span class="movie-poster-title-text">مشاهده بیشتر</span></div>
     </button>
   `;
 }
@@ -143,7 +143,7 @@ export function renderRail(
       <div class="rail-head">
         <h2 class="rail-title">${escapeHtml(title)}</h2>
       </div>
-      <div class="rail-track">
+      <div class="rail-track movie-rail-track">
         ${cardsHtml}
         ${moreHref ? renderMoreCard(moreHref, row) : ""}
       </div>

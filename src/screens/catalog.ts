@@ -99,11 +99,11 @@ async function renderListPage(
 
   // No preview hero/slideshow on catalog pages — hero lives on home only.
   return `
-    <div class="page catalog-page">
+    <div class="page catalog-page movie-section">
       <div class="catalog-head">
         <h1>${title}</h1>
       </div>
-      <div class="poster-grid">
+      <div class="poster-grid catalog-poster-grid">
         ${
           items
             .map((item, index) =>
