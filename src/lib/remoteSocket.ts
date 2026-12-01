@@ -155,11 +155,14 @@ export class RemoteSocket {
       ws.onmessage = (event) => {
         try {
           const parsed = JSON.parse(String(event.data)) as Record<string, unknown>;
-          if (parsed.type === "status" && parsed.state === "peer_joined") {
-            if (parsed.role === "phone") this.notifyPaired();
+          if (parsed.type === "status") {
+            if (parsed.state === "peer_joined" && parsed.role === "phone") {
+              this.notifyPaired();
+            }
+            return;
           }
           if (parsed.type === "pong" || parsed.type === "ping") return;
-          if (parsed.type === "screen_state" || parsed.type === "status") return;
+          if (parsed.type === "screen_state") return;
           const events = normalizeWireToEvents(parsed);
           if (events.length) {
             this.notifyPaired();

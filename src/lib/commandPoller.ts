@@ -24,12 +24,14 @@ type PollerOptions = {
   onPaired?: () => void;
 };
 
-/** Slow HTTP safety net only when WebSocket is down. */
-const FALLBACK_POLL_MS = 800;
+/** When WS is healthy — quiet safety net for HTTP-only phones. */
+const POLL_MS_WS_UP = 2500;
+/** When WS is down — still calm vs old 50ms spam (CORS preflight doubles traffic). */
+const POLL_MS_WS_DOWN = 600;
 
 /**
- * HTTP command pull — fallback transport.
- * Prefer RemoteSocket; call pause() while WS is open so Network stays quiet.
+ * HTTP command pull.
+ * Always-on but slow while WS is up so Network stays quiet and HTTP remotes still work.
  */
 export class CommandPoller {
   private timer: number | null = null;
@@ -37,6 +39,7 @@ export class CommandPoller {
   private inflight = false;
   private stopped = true;
   private pairedNotified = false;
+  private intervalMs = POLL_MS_WS_DOWN;
 
   constructor(private readonly options: PollerOptions) {}
 
@@ -54,26 +57,30 @@ export class CommandPoller {
       void this.tick().then(
         () => {
           if (this.stopped) return;
-          this.timer = window.setTimeout(loop, FALLBACK_POLL_MS);
+          this.timer = window.setTimeout(loop, this.intervalMs);
         },
         () => {
           if (this.stopped) return;
-          this.timer = window.setTimeout(loop, FALLBACK_POLL_MS);
+          this.timer = window.setTimeout(loop, this.intervalMs);
         },
       );
     };
     loop();
   }
 
-  /** Stop HTTP spam while realtime WS is healthy. */
+  /** WS connected → slow poll only. */
+  setRealtimeMode(up: boolean): void {
+    this.intervalMs = up ? POLL_MS_WS_UP : POLL_MS_WS_DOWN;
+    if (this.stopped) this.start();
+  }
+
   pause(): void {
     this.stop();
   }
 
-  /** Resume slow HTTP pull after WS drops. */
   resumeFallback(): void {
-    if (!this.stopped) return;
-    this.start();
+    this.intervalMs = POLL_MS_WS_DOWN;
+    if (this.stopped) this.start();
   }
 
   stop(): void {
@@ -82,10 +89,6 @@ export class CommandPoller {
       window.clearTimeout(this.timer);
       this.timer = null;
     }
-  }
-
-  get isRunning(): boolean {
-    return !this.stopped;
   }
 
   private async tick(): Promise<void> {
@@ -109,8 +112,7 @@ export class CommandPoller {
       };
       if (!response.ok || !json.success) return;
 
-      const events = json.data?.events || [];
-      for (const event of events) {
+      for (const event of json.data?.events || []) {
         this.applyEvent(event);
       }
     } catch (error) {
@@ -120,8 +122,8 @@ export class CommandPoller {
     }
   }
 
-  /** Apply one normalized event (HTTP poll or WS wire). */
   applyEvent(event: RemoteEvent): void {
+    if (!event?.eventId) return;
     if (this.seen.has(event.eventId)) return;
     this.seen.add(event.eventId);
     if (this.seen.size > 400) {
@@ -177,11 +179,19 @@ export class CommandPoller {
       if (isPlayerOpen()) closePlayerScreen();
       const destination = String(event.payload.destination || "");
       if (
-        ["home", "movies", "series", "search", "settings", "profile", "collections", "history"].includes(
-          destination,
-        )
+        [
+          "home",
+          "movies",
+          "series",
+          "search",
+          "settings",
+          "profile",
+          "collections",
+          "history",
+          "channels",
+        ].includes(destination)
       ) {
-        navigate(destination);
+        navigate(destination === "channels" ? "home" : destination);
       }
       return;
     }

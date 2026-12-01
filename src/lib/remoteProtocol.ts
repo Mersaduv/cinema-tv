@@ -27,8 +27,10 @@ export function normalizeWireToEvents(raw: unknown): RemoteEvent[] {
     ];
   }
 
-  const eventId = `ws_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-  const timestamp = Date.now();
+  const eventId = String(
+    msg.eventId || `ws_${Date.now()}_${Math.random().toString(16).slice(2)}`,
+  );
+  const timestamp = Number(msg.timestamp || Date.now());
 
   if (type === "dpad") {
     const dir = String(msg.dir || "").toLowerCase();
