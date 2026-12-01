@@ -42,6 +42,7 @@ export class RemoteSocket {
   private peerUp = false;
   private remoteGoneTimer: number | null = null;
   private remoteLeftFired = false;
+  private fallbackTimer: number | null = null;
 
   constructor(private readonly options: SocketOptions) {}
 
@@ -84,6 +85,10 @@ export class RemoteSocket {
   stop(): void {
     this.intentionalClose = true;
     this.clearRemoteGoneTimer();
+    if (this.fallbackTimer !== null) {
+      window.clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -93,7 +98,7 @@ export class RemoteSocket {
     this.detachSocket();
     this.wsUp = false;
     this.peerUp = false;
-    this.markDown();
+    this.realtimeUp = false;
   }
 
   private detachSocket(): void {
@@ -160,6 +165,10 @@ export class RemoteSocket {
   }
 
   private markUp(): void {
+    if (this.fallbackTimer !== null) {
+      window.clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
     if (this.realtimeUp) return;
     this.realtimeUp = true;
     this.options.onRealtimeUp?.();
@@ -168,7 +177,13 @@ export class RemoteSocket {
   private markDown(): void {
     if (!this.realtimeUp) return;
     this.realtimeUp = false;
-    this.options.onRealtimeDown?.();
+    // Delay HTTP poll — brief WS blips during phone reconnect must not spam /commands.
+    if (this.fallbackTimer !== null) window.clearTimeout(this.fallbackTimer);
+    this.fallbackTimer = window.setTimeout(() => {
+      this.fallbackTimer = null;
+      if (this.intentionalClose || this.wsUp || this.peerUp) return;
+      this.options.onRealtimeDown?.();
+    }, 2000);
   }
 
   private ensurePeer(): RemotePeer {
@@ -217,7 +232,7 @@ export class RemoteSocket {
       if (this.peerUp || this.wsUp) return;
       this.remoteLeftFired = true;
       this.options.onRemoteLeft?.({ reason, immediate: false });
-    }, 700);
+    }, 1200);
   }
 
   private ingest(parsed: Record<string, unknown>): void {
@@ -230,6 +245,12 @@ export class RemoteSocket {
         this.clearRemoteGoneTimer();
         this.remoteLeftFired = false;
         this.notifyPaired();
+        return;
+      }
+      if (state === "reconnecting" && role === "phone") {
+        // Phone is swapping sockets — do not remint; wait for peer_joined.
+        this.clearRemoteGoneTimer();
+        this.remoteLeftFired = false;
         return;
       }
       if (state === "leaving" && role === "phone") {

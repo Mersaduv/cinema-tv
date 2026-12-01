@@ -25,8 +25,8 @@ type PollerOptions = {
   onPaired?: () => void;
 };
 
-/** HTTP fallback cadence — only while WS+peer are down. */
-const POLL_MS_WS_DOWN = 600;
+/** HTTP fallback cadence — only while WS+peer are down (should stay rare). */
+const POLL_MS_WS_DOWN = 2500;
 
 /**
  * HTTP command pull (last resort).
