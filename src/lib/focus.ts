@@ -115,16 +115,30 @@ function clearFocusedClass(root: ParentNode = document): void {
 }
 
 function scrollFocusedIntoView(el: HTMLElement): void {
-  const rail = el.closest<HTMLElement>("section.rail");
   const railsViewport = el.closest<HTMLElement>("[data-rails-viewport]");
-  if (railsViewport && rail) {
-    // Keep preview fixed: only the rails pane scrolls; active rail docks under the hero.
-    const railRect = rail.getBoundingClientRect();
-    const viewRect = railsViewport.getBoundingClientRect();
-    const nextTop = railsViewport.scrollTop + (railRect.top - viewRect.top) - 8;
-    railsViewport.scrollTo({ top: Math.max(0, nextTop), behavior: "auto" });
+  // Y-slide rails: vertical position is owned by the slider — only nudge horizontally if needed.
+  if (railsViewport?.classList.contains("rails-y-slide")) {
+    const track = el.closest<HTMLElement>(".rail-track, .movie-rail-track");
+    if (track && !track.classList.contains("rail-track-fit")) {
+      const cardRect = el.getBoundingClientRect();
+      const trackRect = track.getBoundingClientRect();
+      if (cardRect.left < trackRect.left + 4 || cardRect.right > trackRect.right - 4) {
+        const delta =
+          cardRect.left - trackRect.left - (trackRect.width - cardRect.width) / 2;
+        track.scrollLeft += delta;
+      }
+    }
+    return;
+  }
 
-    // Horizontal nudge inside the rail track only (avoid vertical page scroll).
+  if (railsViewport) {
+    const rail = el.closest<HTMLElement>("section.rail");
+    if (rail) {
+      const railRect = rail.getBoundingClientRect();
+      const viewRect = railsViewport.getBoundingClientRect();
+      const nextTop = railsViewport.scrollTop + (railRect.top - viewRect.top) - 8;
+      railsViewport.scrollTo({ top: Math.max(0, nextTop), behavior: "auto" });
+    }
     const track = el.closest<HTMLElement>(".rail-track, .movie-rail-track");
     if (track) {
       const cardRect = el.getBoundingClientRect();
@@ -230,18 +244,25 @@ function stepVerticalInZone(
     return null;
   }
 
-  // Multi-row rails / grids: move by data-tv-row first (same X preference).
-  const rowOrder: string[] = [];
-  const rowY = new Map<string, number>();
+  // Multi-row rails / grids: prefer DOM rail order (stable with Y-slide transforms).
+  const rowMeta = new Map<string, { y: number; dom: number }>();
   for (const item of zoneItems) {
-    if (!rowY.has(item.row)) {
-      rowY.set(item.row, item.y);
-      rowOrder.push(item.row);
-    } else {
-      rowY.set(item.row, Math.min(rowY.get(item.row)!, item.y));
+    const rail = item.el.closest<HTMLElement>("section.rail");
+    const parent = rail?.parentElement;
+    const dom =
+      rail && parent ? Array.from(parent.children).indexOf(rail) : item.index;
+    const prev = rowMeta.get(item.row);
+    if (!prev) rowMeta.set(item.row, { y: item.y, dom });
+    else {
+      prev.y = Math.min(prev.y, item.y);
+      prev.dom = Math.min(prev.dom, dom);
     }
   }
-  rowOrder.sort((a, b) => (rowY.get(a) || 0) - (rowY.get(b) || 0) || a.localeCompare(b));
+  const rowOrder = [...rowMeta.keys()].sort((a, b) => {
+    const da = rowMeta.get(a)!;
+    const db = rowMeta.get(b)!;
+    return da.dom - db.dom || da.y - db.y || a.localeCompare(b);
+  });
 
   const rowAt = rowOrder.indexOf(from.row);
   if (rowAt >= 0) {
@@ -251,9 +272,7 @@ function stepVerticalInZone(
         .filter((i) => i.row === targetRow)
         .sort((a, b) => a.x - b.x || a.index - b.index);
       if (!peers.length) return null;
-      const topY = Math.min(...peers.map((p) => p.y));
-      const line = peers.filter((p) => Math.abs(p.y - topY) < LINE_Y);
-      return pickClosestX(line.length ? line : peers, from.x);
+      return pickClosestX(peers, from.x);
     }
   }
 

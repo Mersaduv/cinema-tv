@@ -2,6 +2,9 @@ import { apiGet } from "./api";
 import { categoryMoreHref } from "./categoryHref";
 import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
 
+/** Poster cards per rail; 9th slot is «مشاهده بیشتر». */
+export const RAIL_ITEM_LIMIT = 8;
+
 export function extractCatalogItems(payload: unknown): CatalogCard[] {
   if (!payload) return [];
   if (Array.isArray(payload)) return payload as CatalogCard[];
@@ -116,7 +119,7 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "محبوب‌ترین سریال‌ها",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=popular&carousel=1",
+    apiPath: "/series?per_page=8&sort=popular&carousel=1",
     moreHref: categoryMoreHref({
       id: "popular-series",
       title: "محبوب‌ترین سریال‌ها",
@@ -131,7 +134,7 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "محبوب در سینما",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=popular_hybrid&carousel=1",
+    apiPath: "/movies?per_page=8&sort=popular_hybrid&carousel=1",
     moreHref: categoryMoreHref({
       id: "popular-hybrid",
       title: "محبوب در سینما",
@@ -146,7 +149,7 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "بهترین امتیاز — فیلم",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=top_rated&min_rating=7&carousel=1",
+    apiPath: "/movies?per_page=8&sort=top_rated&min_rating=7&carousel=1",
     moreHref: categoryMoreHref({
       id: "top-rated-movies",
       title: "بهترین امتیاز — فیلم",
@@ -162,7 +165,7 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "بهترین امتیاز — سریال",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=top_rated&min_rating=7&carousel=1",
+    apiPath: "/series?per_page=8&sort=top_rated&min_rating=7&carousel=1",
     moreHref: categoryMoreHref({
       id: "top-rated-series",
       title: "بهترین امتیاز — سریال",
@@ -178,7 +181,7 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "انیمیشن و کارتون",
     kind: "mixed",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=created&carousel=1&genre_slugs=animation",
+    apiPath: "/movies?per_page=8&sort=created&carousel=1&genre_slugs=animation",
     moreHref: categoryMoreHref({
       id: "animation",
       title: "انیمیشن و کارتون",
@@ -218,7 +221,7 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
     title: "محتوای ویژه — فیلم",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=featured&carousel=1",
+    apiPath: "/movies?per_page=8&sort=featured&carousel=1",
     moreHref: categoryMoreHref({
       id: "featured-movies",
       title: "محتوای ویژه — فیلم",
@@ -233,7 +236,7 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
     title: "تازه‌های سینما — فیلم",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=created&carousel=1",
+    apiPath: "/movies?per_page=8&sort=created&carousel=1",
     moreHref: categoryMoreHref({
       id: "latest-movies",
       title: "تازه‌های سینما — فیلم",
@@ -248,7 +251,7 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
     title: "ترندینگ",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=trending&carousel=1",
+    apiPath: "/movies?per_page=8&sort=trending&carousel=1",
     moreHref: categoryMoreHref({
       id: "trending-movies",
       title: "ترندینگ",
@@ -263,7 +266,7 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
     title: "محبوب‌ترین فیلم‌ها",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=popular&carousel=1",
+    apiPath: "/movies?per_page=8&sort=popular&carousel=1",
     moreHref: categoryMoreHref({
       id: "popular-movies",
       title: "محبوب‌ترین فیلم‌ها",
@@ -278,7 +281,7 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
     title: "بهترین امتیاز — فیلم",
     kind: "movie",
     mode: "api",
-    apiPath: "/movies?per_page=15&sort=top_rated&min_rating=7&carousel=1",
+    apiPath: "/movies?per_page=8&sort=top_rated&min_rating=7&carousel=1",
     moreHref: categoryMoreHref({
       id: "top-rated-movies",
       title: "بهترین امتیاز — فیلم",
@@ -297,7 +300,7 @@ export const SERIES_PAGE_RAILS: RailDef[] = [
     title: "محتوای ویژه — سریال",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=featured&carousel=1",
+    apiPath: "/series?per_page=8&sort=featured&carousel=1",
     moreHref: categoryMoreHref({
       id: "featured-series",
       title: "محتوای ویژه — سریال",
@@ -312,7 +315,7 @@ export const SERIES_PAGE_RAILS: RailDef[] = [
     title: "تازه‌های سینما — سریال",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=episode_arrived&carousel=1",
+    apiPath: "/series?per_page=8&sort=episode_arrived&carousel=1",
     moreHref: categoryMoreHref({
       id: "latest-series",
       title: "تازه‌های سینما — سریال",
@@ -327,7 +330,7 @@ export const SERIES_PAGE_RAILS: RailDef[] = [
     title: "ترندینگ سریال",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=trending&carousel=1",
+    apiPath: "/series?per_page=8&sort=trending&carousel=1",
     moreHref: categoryMoreHref({
       id: "trending-series",
       title: "ترندینگ سریال",
@@ -342,7 +345,7 @@ export const SERIES_PAGE_RAILS: RailDef[] = [
     title: "محبوب‌ترین سریال‌ها",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=popular&carousel=1",
+    apiPath: "/series?per_page=8&sort=popular&carousel=1",
     moreHref: categoryMoreHref({
       id: "popular-series",
       title: "محبوب‌ترین سریال‌ها",
@@ -357,7 +360,7 @@ export const SERIES_PAGE_RAILS: RailDef[] = [
     title: "بهترین امتیاز — سریال",
     kind: "series",
     mode: "api",
-    apiPath: "/series?per_page=15&sort=top_rated&min_rating=7&carousel=1",
+    apiPath: "/series?per_page=8&sort=top_rated&min_rating=7&carousel=1",
     moreHref: categoryMoreHref({
       id: "top-rated-series",
       title: "بهترین امتیاز — سریال",
@@ -401,7 +404,7 @@ export function cardsHtml(
 ): string {
   const fallback: "movie" | "series" = kind === "series" ? "series" : "movie";
   return items
-    .slice(0, 15)
+    .slice(0, RAIL_ITEM_LIMIT)
     .map((item, index) => {
       const itemKind =
         kind === "mixed"
@@ -432,7 +435,7 @@ export function renderRailFromItems(
 
 export async function fetchRailItems(def: RailDef, critical?: HomeCriticalPayload): Promise<CatalogCard[]> {
   if (def.mode === "critical") {
-    return poolItems(critical, def.criticalKeys || []).slice(0, 15);
+    return poolItems(critical, def.criticalKeys || []).slice(0, RAIL_ITEM_LIMIT);
   }
   if (!def.apiPath) return [];
   if (def.apiPath.startsWith("__mixed_genre__:")) {
@@ -440,7 +443,7 @@ export async function fetchRailItems(def: RailDef, critical?: HomeCriticalPayloa
   }
   const result = await apiGet(def.apiPath);
   if (!result.ok) return [];
-  return extractCatalogItems(result.data).slice(0, 15);
+  return extractCatalogItems(result.data).slice(0, RAIL_ITEM_LIMIT);
 }
 
 export async function fetchGenreRails(
@@ -465,8 +468,8 @@ export async function fetchGenreRails(
     const kind = page === "movies" ? "movie" : page === "series" ? "series" : g.kind;
     const base =
       kind === "series"
-        ? `/series?per_page=15&sort=popular&carousel=1&genre_ids=${id}`
-        : `/movies?per_page=15&sort=popular&carousel=1&genre_ids=${id}`;
+        ? `/series?per_page=8&sort=popular&carousel=1&genre_ids=${id}`
+        : `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`;
 
     const railKind = kind === "mixed" ? "mixed" : kind;
     defs.push({
@@ -476,7 +479,7 @@ export async function fetchGenreRails(
       mode: "api",
       apiPath:
         kind === "mixed"
-          ? `/movies?per_page=10&sort=popular&carousel=1&genre_ids=${id}`
+          ? `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`
           : base,
       moreHref: categoryMoreHref({
         id: `genre-${match.id}`,
@@ -501,18 +504,18 @@ export async function fetchMaybeMixed(path: string): Promise<CatalogCard[]> {
   if (path.startsWith("__mixed_genre__:")) {
     const id = path.slice("__mixed_genre__:".length);
     const [movies, series] = await Promise.all([
-      apiGet(`/movies?per_page=10&sort=popular&carousel=1&genre_ids=${id}`),
-      apiGet(`/series?per_page=10&sort=popular&carousel=1&genre_ids=${id}`),
+      apiGet(`/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`),
+      apiGet(`/series?per_page=8&sort=popular&carousel=1&genre_ids=${id}`),
     ]);
     const merged = [
       ...extractCatalogItems(movies.ok ? movies.data : undefined),
       ...extractCatalogItems(series.ok ? series.data : undefined),
     ];
-    return dedupe(merged).slice(0, 15);
+    return dedupe(merged).slice(0, RAIL_ITEM_LIMIT);
   }
   const result = await apiGet(path);
   if (!result.ok) return [];
-  return extractCatalogItems(result.data).slice(0, 15);
+  return extractCatalogItems(result.data).slice(0, RAIL_ITEM_LIMIT);
 }
 
 export function railSlotHtml(def: RailDef, index: number): string {

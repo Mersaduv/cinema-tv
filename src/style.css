@@ -1014,7 +1014,7 @@ video {
 
 .rails-host {
   min-height: 100%;
-  padding-bottom: 24px;
+  padding-bottom: 0;
 }
 
 .rails-sentinel {
@@ -1022,7 +1022,7 @@ video {
   width: 100%;
 }
 
-/* Immersive home / movies / series: fixed preview, only rails scroll (tv.movie.af). */
+/* Immersive home / movies / series: fixed preview + Y-slide rails (tv.movie.af). */
 .home-immersive {
   display: flex;
   flex-direction: column;
@@ -1042,15 +1042,77 @@ video {
 .home-rails-viewport {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scroll-behavior: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding-top: 4px;
+  position: relative;
+}
+
+.home-rails-viewport.rails-y-slide {
+  overflow: hidden;
+}
+
+.rails-slider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  will-change: transform;
+  transition: transform 0.32s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.rails-slide,
+.rail.rails-slide {
+  flex: 0 0 auto;
+  width: 100%;
+  margin-bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: var(--rails-slide-h, 280px);
+  height: var(--rails-slide-h, 280px);
+  padding-bottom: 8px;
+  overflow: hidden;
 }
 
 .catalog-rails-page.home-immersive .catalog-toolbar {
   flex: 0 0 auto;
+}
+
+/*
+ * Fit 8 posters + «مشاهده بیشتر» (9 slots) across the rail width.
+ * Overrides container cqw poster widths inside immersive pages.
+ */
+.home-immersive .rail-track-fit,
+.home-immersive .movie-rail-track.rail-track-fit {
+  --rail-slots: 9;
+  --rail-gap: clamp(8px, 0.85cqw, 14px);
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: var(--rail-gap);
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 10px 2px 14px;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.home-immersive .rail-track-fit > .poster-card,
+.home-immersive .rail-track-fit > .movie-rail-slide,
+.home-immersive .movie-rail-track.rail-track-fit > .poster-card,
+.home-immersive .movie-rail-track.rail-track-fit > .movie-rail-slide {
+  flex: 0 0 calc((100% - (var(--rail-slots) - 1) * var(--rail-gap)) / var(--rail-slots));
+  width: calc((100% - (var(--rail-slots) - 1) * var(--rail-gap)) / var(--rail-slots));
+  min-width: 0;
+  max-width: none;
+}
+
+.home-immersive .rail-track-fit .movie-poster-title-text {
+  font-size: clamp(11px, 1.05cqw, 14px);
+  line-height: 1.3;
+  -webkit-line-clamp: 1;
 }
 
 .rail-skeleton .skeleton-card {
@@ -1073,6 +1135,14 @@ video {
 .catalog-rails-page .tv-hero,
 .catalog-rails-page #tv-hero-host .tv-hero {
   margin-top: 8px;
+}
+
+/* Leave room under hero for one full 9-slot rail slide */
+.home-immersive .tv-hero,
+.home-immersive #tv-hero-host .tv-hero {
+  min-height: clamp(280px, calc(38vh * var(--tv-ui-scale)), 460px);
+  height: clamp(280px, calc(38vh * var(--tv-ui-scale)), 460px);
+  margin-bottom: calc(12px * var(--tv-ui-scale));
 }
 
 .tv-hero {

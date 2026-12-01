@@ -140,11 +140,11 @@ export function renderRail(
   const row = rowId || title;
 
   return `
-    <section class="rail" data-rail="${escapeAttr(row)}">
+    <section class="rail rails-slide" data-rail="${escapeAttr(row)}">
       <div class="rail-head">
         <h2 class="rail-title">${escapeHtml(title)}</h2>
       </div>
-      <div class="rail-track movie-rail-track">
+      <div class="rail-track movie-rail-track rail-track-fit">
         ${cardsHtml}
         ${moreHref ? renderMoreCard(moreHref, row) : ""}
       </div>
