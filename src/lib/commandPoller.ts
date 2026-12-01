@@ -24,14 +24,12 @@ type PollerOptions = {
   onPaired?: () => void;
 };
 
-/** Poll cadence — keep short for snappy remote → TV latency. */
-const POLL_MS = 50;
+/** Slow HTTP safety net only when WebSocket is down. */
+const FALLBACK_POLL_MS = 800;
 
 /**
- * Fast poll loop for interim HTTP transport.
- * - ~80ms cadence
- * - never overlaps in-flight requests
- * - applies keys immediately (no await between keys)
+ * HTTP command pull — fallback transport.
+ * Prefer RemoteSocket; call pause() while WS is open so Network stays quiet.
  */
 export class CommandPoller {
   private timer: number | null = null;
@@ -56,15 +54,26 @@ export class CommandPoller {
       void this.tick().then(
         () => {
           if (this.stopped) return;
-          this.timer = window.setTimeout(loop, POLL_MS);
+          this.timer = window.setTimeout(loop, FALLBACK_POLL_MS);
         },
         () => {
           if (this.stopped) return;
-          this.timer = window.setTimeout(loop, POLL_MS);
+          this.timer = window.setTimeout(loop, FALLBACK_POLL_MS);
         },
       );
     };
     loop();
+  }
+
+  /** Stop HTTP spam while realtime WS is healthy. */
+  pause(): void {
+    this.stop();
+  }
+
+  /** Resume slow HTTP pull after WS drops. */
+  resumeFallback(): void {
+    if (!this.stopped) return;
+    this.start();
   }
 
   stop(): void {
@@ -73,6 +82,10 @@ export class CommandPoller {
       window.clearTimeout(this.timer);
       this.timer = null;
     }
+  }
+
+  get isRunning(): boolean {
+    return !this.stopped;
   }
 
   private async tick(): Promise<void> {
@@ -98,13 +111,6 @@ export class CommandPoller {
 
       const events = json.data?.events || [];
       for (const event of events) {
-        if (this.seen.has(event.eventId)) continue;
-        this.seen.add(event.eventId);
-        if (this.seen.size > 400) {
-          // prevent unbounded growth
-          this.seen = new Set(Array.from(this.seen).slice(-200));
-        }
-        this.notifyPaired();
         this.applyEvent(event);
       }
     } catch (error) {

@@ -1716,6 +1716,12 @@ video {
   border-radius: 16px;
 }
 
+.pairing-connected-hint {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  opacity: 0.75;
+}
+
 .pairing-connected-sub {
   margin: 0;
   font-size: 16px;

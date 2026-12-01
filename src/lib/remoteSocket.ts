@@ -8,19 +8,28 @@ type SocketOptions = {
   onEvents: (events: RemoteEvent[]) => void;
   onStatus?: (line: string) => void;
   onPaired?: () => void;
+  /** Fired when WS is usable — pause HTTP poll. */
+  onRealtimeUp?: () => void;
+  /** Fired when WS drops — resume HTTP fallback. */
+  onRealtimeDown?: () => void;
 };
 
 /**
  * TV-side WebSocket consumer (movie.af relay model).
- * Falls back silently — CommandPoller remains as HTTP safety net.
+ * HTTP CommandPoller is only a fallback while this is down.
  */
 export class RemoteSocket {
   private socket: WebSocket | null = null;
   private intentionalClose = false;
   private reconnectTimer: number | null = null;
   private pairedNotified = false;
+  private realtimeUp = false;
 
   constructor(private readonly options: SocketOptions) {}
+
+  get isOpen(): boolean {
+    return this.socket?.readyState === WebSocket.OPEN;
+  }
 
   async start(): Promise<void> {
     this.intentionalClose = false;
@@ -28,6 +37,8 @@ export class RemoteSocket {
       const joined = await this.join();
       await this.open(joined.tvWsUrl);
     } catch (error) {
+      this.realtimeUp = false;
+      this.options.onRealtimeDown?.();
       this.options.onStatus?.(
         error instanceof Error ? error.message : "WS join failed — using HTTP poll",
       );
@@ -43,6 +54,7 @@ export class RemoteSocket {
     }
     this.socket?.close();
     this.socket = null;
+    this.markDown();
   }
 
   send(message: Record<string, unknown>): void {
@@ -51,7 +63,7 @@ export class RemoteSocket {
     }
   }
 
-  /** Publish screen_state to phone (and HTTP publish via Laravel). */
+  /** Publish screen_state to phone; HTTP mirror is best-effort and throttled by caller. */
   publishScreenState(screen: string, extra: Record<string, unknown> = {}): void {
     const message = {
       type: "screen_state",
@@ -60,6 +72,8 @@ export class RemoteSocket {
       ...extra,
     };
     this.send(message);
+    // Only HTTP-mirror when WS is down (phone may still use poll path via Laravel publish).
+    if (this.socket?.readyState === WebSocket.OPEN) return;
     void fetch(
       `${API_BASE_URL}/tv/sessions/${encodeURIComponent(this.options.sessionId)}/state`,
       {
@@ -75,6 +89,18 @@ export class RemoteSocket {
         keepalive: true,
       },
     ).catch(() => undefined);
+  }
+
+  private markUp(): void {
+    if (this.realtimeUp) return;
+    this.realtimeUp = true;
+    this.options.onRealtimeUp?.();
+  }
+
+  private markDown(): void {
+    if (!this.realtimeUp) return;
+    this.realtimeUp = false;
+    this.options.onRealtimeDown?.();
   }
 
   private async join(): Promise<{ tvWsUrl: string }> {
@@ -108,13 +134,22 @@ export class RemoteSocket {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url);
       this.socket = ws;
+      let settled = false;
       ws.onopen = () => {
         this.options.onStatus?.("WS متصل");
+        this.markUp();
+        settled = true;
         resolve();
       };
-      ws.onerror = () => reject(new Error("TV websocket error"));
+      ws.onerror = () => {
+        if (!settled) {
+          settled = true;
+          reject(new Error("TV websocket error"));
+        }
+      };
       ws.onclose = () => {
         this.socket = null;
+        this.markDown();
         if (!this.intentionalClose) this.scheduleReconnect();
       };
       ws.onmessage = (event) => {
