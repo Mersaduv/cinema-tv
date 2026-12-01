@@ -1,3 +1,5 @@
+import { cssUrl, mediaUrl } from "../lib/mediaUrl";
+
 export type HeroCardMeta = {
   title?: string;
   kind?: "movie" | "series";
@@ -64,17 +66,17 @@ export function renderHeroFromMeta(meta: HeroCardMeta): string {
       .filter(Boolean)
       .join(" · ") ||
     "—";
-  const poster = meta.poster || "";
-  const backdrop = meta.backdrop || meta.poster || "";
+  const poster = mediaUrl(meta.poster || "");
+  const backdrop = mediaUrl(meta.backdrop || meta.poster || "");
 
   return `
     <section class="tv-hero" id="tv-hero" aria-live="polite" style="${
       backdrop
-        ? `background-image:linear-gradient(270deg,rgba(5,7,11,.94) 12%,rgba(5,7,11,.62) 48%,rgba(5,7,11,.28)),url('${escapeAttr(backdrop)}')`
+        ? `background-image:linear-gradient(to left,rgba(5,7,11,.94) 12%,rgba(5,7,11,.62) 48%,rgba(5,7,11,.28)),url('${cssUrl(backdrop)}')`
         : ""
     }">
       <div class="tv-hero-poster" id="tv-hero-poster" data-hero-poster style="${
-        poster ? `background-image:url('${escapeAttr(poster)}')` : ""
+        poster ? `background-image:url('${cssUrl(poster)}')` : ""
       }"></div>
       <div class="tv-hero-copy">
         <h1 class="tv-hero-title" data-hero-title>${escapeHtml(meta.title || "بدون عنوان")}</h1>
@@ -135,12 +137,13 @@ function paintHero(root: ParentNode, meta: HeroCardMeta): void {
       .join("");
   }
 
-  const backdrop = meta.backdrop || meta.poster || "";
+  const backdrop = mediaUrl(meta.backdrop || meta.poster || "");
   if (backdrop) {
-    hero.style.backgroundImage = `linear-gradient(270deg,rgba(5,7,11,.94) 12%,rgba(5,7,11,.62) 48%,rgba(5,7,11,.28)),url('${backdrop.replace(/'/g, "%27")}')`;
+    hero.style.backgroundImage = `linear-gradient(to left,rgba(5,7,11,.94) 12%,rgba(5,7,11,.62) 48%,rgba(5,7,11,.28)),url('${cssUrl(backdrop)}')`;
   }
   if (poster) {
-    poster.style.backgroundImage = meta.poster ? `url('${meta.poster.replace(/'/g, "%27")}')` : "";
+    const posterUrl = mediaUrl(meta.poster || "");
+    poster.style.backgroundImage = posterUrl ? `url('${cssUrl(posterUrl)}')` : "";
   }
 }
 
@@ -188,8 +191,4 @@ function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function escapeAttr(value: string): string {
-  return escapeHtml(value).replace(/'/g, "&#39;");
 }

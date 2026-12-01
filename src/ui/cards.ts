@@ -1,3 +1,4 @@
+import { cssUrl, mediaUrl } from "../lib/mediaUrl";
 import type { HeroCardMeta } from "./hero";
 
 export type CatalogCard = {
@@ -25,7 +26,7 @@ export type CatalogCard = {
 };
 
 function posterOf(item: CatalogCard): string {
-  return item.poster_url || item.poster || "";
+  return mediaUrl(item.poster_url || item.poster || "");
 }
 
 function genreLine(item: CatalogCard): string {
@@ -54,7 +55,7 @@ export function cardMeta(item: CatalogCard, kind: "movie" | "series"): HeroCardM
     title: item.title || item.name || "بدون عنوان",
     kind: resolved,
     poster: posterOf(item),
-    backdrop: item.backdrop_url || posterOf(item),
+    backdrop: mediaUrl(item.backdrop_url) || posterOf(item),
     year: item.release_year ?? null,
     rating: ratingOf(item),
     genres: genreLine(item),
@@ -96,7 +97,7 @@ export function renderPosterCard(
       data-card='${escapeAttr(JSON.stringify(meta))}'
       title="${escapeAttr(meta.title || "")}"
     >
-      <div class="poster-thumb" style="${poster ? `background-image:url('${escapeAttr(poster)}')` : ""}">
+      <div class="poster-thumb" style="${poster ? `background-image:url('${cssUrl(poster)}')` : ""}">
         <div class="poster-tags">${tags.map((t) => `<span class="poster-tag">${t}</span>`).join("")}</div>
       </div>
       <div class="poster-title movie-poster-title"><span class="movie-poster-title-text">${escapeHtml(meta.title || "")}</span></div>

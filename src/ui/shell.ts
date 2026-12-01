@@ -49,10 +49,16 @@ export function renderShell(active: RouteName, mainHtml: string): string {
 }
 
 export function bindShellNavigation(root: ParentNode): void {
-  root.querySelectorAll<HTMLElement>("[data-nav]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const hash = el.getAttribute("data-nav");
-      if (hash) navigate(hash.replace(/^#\/?/, ""));
-    });
+  // Event delegation so «مشاهده بیشتر» / cards added by progressive rails still navigate.
+  const el = root instanceof Element ? root : document.body;
+  el.addEventListener("click", (event) => {
+    const target = (event.target as HTMLElement | null)?.closest?.("[data-nav]") as
+      | HTMLElement
+      | null;
+    if (!target || (root instanceof Element && !root.contains(target))) return;
+    const hash = target.getAttribute("data-nav");
+    if (!hash) return;
+    event.preventDefault();
+    navigate(hash.replace(/^#\/?/, ""));
   });
 }

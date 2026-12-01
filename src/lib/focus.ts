@@ -298,9 +298,10 @@ function resolveMove(
   const sameZone = inZone(items, zone);
   const contentZones = items.filter((i) => {
     const z = zoneOf(i);
-    return z !== "sidebar" && z !== "modal";
+    return z !== "sidebar" && z !== "modal" && z !== "chrome";
   });
   const sidebar = inZone(items, "sidebar");
+  const chrome = inZone(items, "chrome");
 
   if (zone === "modal") {
     if (direction === "up" || direction === "down") {
@@ -329,7 +330,25 @@ function resolveMove(
     if (direction === "right") {
       return spatialInZone(sameZone, from, direction);
     }
-    // LEFT → content (ignore modal/sidebar).
+    // LEFT → content (ignore modal/sidebar/chrome).
+    if (contentZones.length) {
+      return pickClosestY(contentZones, from.y) || contentZones[0]!;
+    }
+    return null;
+  }
+
+  // Catalog chrome (back + page up/down on physical left)
+  if (zone === "chrome") {
+    if (direction === "up" || direction === "down") {
+      return (
+        stepVerticalInZone(sameZone, from, direction) ||
+        spatialInZone(sameZone, from, direction)
+      );
+    }
+    if (direction === "left") {
+      return spatialInZone(sameZone, from, direction);
+    }
+    // RIGHT → grid/content
     if (contentZones.length) {
       return pickClosestY(contentZones, from.y) || contentZones[0]!;
     }
@@ -366,6 +385,11 @@ function resolveMove(
       const step = direction === "right" ? 1 : -1;
       const along = peers[at + step];
       if (along) return along;
+    }
+
+    // At left edge of grid → catalog chrome (back / pager)
+    if (direction === "left" && chrome.length) {
+      return pickClosestY(chrome, from.y) || chrome[0]!;
     }
 
     if (direction === "right" && sidebar.length) {

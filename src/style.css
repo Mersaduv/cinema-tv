@@ -642,7 +642,9 @@ video {
 .detail-back {
   position: absolute;
   top: calc(22px * var(--tv-ui-scale));
+  /* Physical left — matches tv.movie.af (بازگشت) */
   left: calc(28px * var(--tv-ui-scale));
+  right: auto;
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -661,7 +663,10 @@ video {
   position: relative;
   z-index: 2;
   max-width: min(720px, 56%);
-  margin-inline-start: auto;
+  /* RTL: keep copy + actions on the RIGHT (inline-start) */
+  margin-inline-end: auto;
+  margin-inline-start: 0;
+  text-align: right;
 }
 
 .detail-original {
@@ -912,12 +917,122 @@ video {
 @media (max-width: 1100px) {
   .detail-stage-inner {
     max-width: 100%;
-    margin-inline-start: 0;
+    margin-inline-end: 0;
   }
 
   .detail-actions {
     max-width: 100%;
   }
+}
+
+/* —— Catalog list chrome (tv.movie.af) —— */
+.catalog-page {
+  position: relative;
+  padding-bottom: 32px;
+}
+
+.catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.catalog-title {
+  margin: 0;
+  font-size: calc(30px * var(--tv-ui-scale));
+  font-weight: 800;
+  text-align: right;
+}
+
+.catalog-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(8, 10, 16, 0.55);
+  color: #fff;
+  padding: 10px 18px;
+  font-size: calc(15px * var(--tv-ui-scale));
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.catalog-back-btn.is-focused,
+.catalog-pager-btn.is-focused {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: var(--focus-ring);
+  z-index: 4;
+}
+
+.catalog-pager {
+  position: fixed;
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.catalog-pager-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(8, 10, 16, 0.72);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  backdrop-filter: blur(8px);
+}
+
+.catalog-pager-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Keep grid clear of fixed pager on the left */
+.catalog-page .poster-grid,
+.catalog-page .catalog-poster-grid,
+.catalog-rails-page {
+  padding-left: 72px;
+}
+
+.rails-host {
+  min-height: 40vh;
+}
+
+.rails-sentinel {
+  height: 24px;
+  width: 100%;
+}
+
+.rail-skeleton .skeleton-card {
+  width: 15.8cqw;
+  min-width: 140px;
+  max-width: 220px;
+  flex: 0 0 auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #161b24, #1e2533, #161b24);
+  background-size: 200% 100%;
+  animation: skeleton-shine 1.2s linear infinite;
+}
+
+@keyframes skeleton-shine {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.catalog-rails-page .tv-hero,
+.catalog-rails-page #tv-hero-host .tv-hero {
+  margin-top: 8px;
 }
 
 .tv-hero {

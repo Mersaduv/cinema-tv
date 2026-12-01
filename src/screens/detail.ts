@@ -1,5 +1,6 @@
 import { apiGet } from "../lib/api";
 import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
+import { cssUrl, mediaUrl } from "../lib/mediaUrl";
 import { navigate } from "../lib/router";
 import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
 import { icons } from "../ui/icons";
@@ -227,11 +228,20 @@ export async function renderDetailScreen(
   const title = str(item.title, item.name, slug);
   const originalTitle = str(item.original_title);
   const overview = str(item.synopsis, item.overview, item.description);
-  const poster = str(item.poster_url, item.poster);
-  const backdrop = str(
-    item.backdrop_url,
-    details.backdrop_url,
-    poster,
+  const poster = mediaUrl(
+    item.poster_url ||
+      item.poster ||
+      asRecord(item.poster_image).original ||
+      asRecord(item.poster_image).src ||
+      "",
+  );
+  const backdrop = mediaUrl(
+    item.backdrop_url ||
+      details.backdrop_url ||
+      asRecord(item.backdrop_image).original ||
+      asRecord(item.backdrop_image).src ||
+      asRecord(details.backdrop_image).original ||
+      poster,
   );
   const trailer = str(item.trailer_url, details.trailer_url);
   const ratingNum = Number(item.rating ?? details.rating ?? item.filter_rating);
@@ -323,7 +333,7 @@ export async function renderDetailScreen(
         class="detail-stage"
         style="${
           backdrop
-            ? `background-image:linear-gradient(270deg,rgba(5,7,11,.55) 0%,rgba(5,7,11,.72) 42%,rgba(5,7,11,.92) 78%),linear-gradient(180deg,rgba(5,7,11,.15) 0%,rgba(5,7,11,.55) 55%,rgba(5,7,11,.96) 100%),url('${esc(backdrop)}')`
+            ? `background-image:linear-gradient(to left,rgba(5,7,11,.94) 8%,rgba(5,7,11,.72) 42%,rgba(5,7,11,.28) 78%,rgba(5,7,11,.1) 100%),linear-gradient(180deg,rgba(5,7,11,.2) 0%,rgba(5,7,11,.55) 58%,rgba(5,7,11,.96) 100%),url('${cssUrl(backdrop)}')`
             : ""
         }"
       >

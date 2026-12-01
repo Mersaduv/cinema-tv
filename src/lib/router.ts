@@ -11,14 +11,50 @@ export type RouteName =
 export type RouteState = {
   name: RouteName;
   slug?: string;
-  kind?: "movie" | "series";
+  kind?: "movie" | "series" | "mixed";
   categoryId?: string;
   title?: string;
+  sort?: string;
+  genreIds?: string;
+  genreSlugs?: string;
+  minRating?: string;
+  catalog?: "movies" | "series";
 };
 
 type RouteListener = (route: RouteState) => void;
 
 const listeners = new Set<RouteListener>();
+
+function categoryFromParts(parts: string[], params: URLSearchParams): RouteState {
+  const categoryIdx = parts.indexOf("category");
+  const rawId =
+    categoryIdx >= 0 && parts[categoryIdx + 1]
+      ? parts[categoryIdx + 1]
+      : parts[0] === "category"
+        ? parts[1]
+        : "";
+  const categoryId = decodeURIComponent(rawId || "");
+  const kindParam = params.get("kind");
+  const kind =
+    kindParam === "series" || kindParam === "movie" || kindParam === "mixed"
+      ? kindParam
+      : undefined;
+  const catalogParam = params.get("catalog");
+  const catalog =
+    catalogParam === "series" || catalogParam === "movies" ? catalogParam : undefined;
+
+  return {
+    name: "category",
+    categoryId,
+    title: params.get("title") || undefined,
+    sort: params.get("sort") || undefined,
+    genreIds: params.get("genre_ids") || undefined,
+    genreSlugs: params.get("genre_slugs") || undefined,
+    minRating: params.get("min_rating") || undefined,
+    kind,
+    catalog,
+  };
+}
 
 function parseHash(): RouteState {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -26,22 +62,9 @@ function parseHash(): RouteState {
   const params = new URLSearchParams(query);
   const parts = path.split("/").filter(Boolean);
 
-  // Support movie.af-style: fa/home/category/latest-movies
-  const categoryIdx = parts.indexOf("category");
-  if (categoryIdx >= 0 && parts[categoryIdx + 1]) {
-    return {
-      name: "category",
-      categoryId: decodeURIComponent(parts[categoryIdx + 1]),
-      title: params.get("title") || undefined,
-    };
-  }
-
-  if (parts[0] === "category" && parts[1]) {
-    return {
-      name: "category",
-      categoryId: decodeURIComponent(parts[1]),
-      title: params.get("title") || undefined,
-    };
+  // movie.af-style: fa/home/category/genre-2  OR  home/category/...  OR  category/...
+  if (parts.includes("category") || parts[0] === "category") {
+    return categoryFromParts(parts, params);
   }
 
   if (parts[0] === "diag") return { name: "diag" };

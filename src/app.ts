@@ -9,11 +9,12 @@ import {
 } from "./lib/focus";
 import { getRoute, navigate, onRouteChange, startRouter, type RouteState } from "./lib/router";
 import {
+  bindCatalogScreen,
   renderCatalogScreen,
   renderCategoryScreen,
 } from "./screens/catalog";
 import { bindDetailScreen, renderDetailScreen } from "./screens/detail";
-import { renderHomeScreen } from "./screens/home";
+import { bindHomeScreen, renderHomeScreen } from "./screens/home";
 import { bindSearchScreen, renderSearchScreen } from "./screens/search";
 import { renderSettingsScreen } from "./screens/settings";
 import { bindHeroFocus } from "./ui/hero";
@@ -33,6 +34,7 @@ function bindRemoteButtons(root: HTMLElement): void {
 
 export async function mountApp(root: HTMLElement): Promise<void> {
   startRouter();
+  bindShellNavigation(root);
 
   const render = async (route: RouteState) => {
     if (route.name === "diag") {
@@ -58,21 +60,25 @@ export async function mountApp(root: HTMLElement): Promise<void> {
     } else if (route.name === "series") {
       main = await renderCatalogScreen("series");
     } else if (route.name === "category" && route.categoryId) {
-      main = await renderCategoryScreen(route.categoryId, route.title);
+      main = await renderCategoryScreen(route);
     } else if (route.name === "search") {
       main = renderSearchScreen();
     } else if (route.name === "settings") {
       main = renderSettingsScreen();
-    } else if (route.name === "detail" && route.slug && route.kind) {
+    } else if (
+      route.name === "detail" &&
+      route.slug &&
+      (route.kind === "movie" || route.kind === "series")
+    ) {
       main = await renderDetailScreen(route.kind, route.slug);
     }
 
     root.innerHTML = renderShell(shellActive, main);
     invalidateFocusCache();
-    bindShellNavigation(root);
     bindRemoteButtons(root);
     if (route.name === "home") {
       bindHeroFocus(root);
+      bindHomeScreen(root);
     }
     if (route.name === "search") {
       bindSearchScreen(root);
@@ -80,14 +86,9 @@ export async function mountApp(root: HTMLElement): Promise<void> {
     if (route.name === "detail") {
       bindDetailScreen(root);
     }
-
-    root.querySelectorAll<HTMLElement>("[data-nav]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const hash = el.getAttribute("data-nav");
-        if (!hash) return;
-        navigate(hash.replace(/^#\/?/, ""));
-      });
-    });
+    if (route.name === "movies" || route.name === "series" || route.name === "category") {
+      bindCatalogScreen(root);
+    }
 
     focusFirst(root);
 
