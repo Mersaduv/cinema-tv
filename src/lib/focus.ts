@@ -88,18 +88,21 @@ export function invalidateFocusCache(): void {
   cacheStamp = 0;
 }
 
-function refreshGeometry(items: FocusItem[]): void {
-  for (const item of items) {
-    const rect = item.el.getBoundingClientRect();
-    item.x = rect.left + rect.width / 2;
-    item.y = rect.top + rect.height / 2;
-  }
-}
-
 function getItems(root: ParentNode): FocusItem[] {
   const now = performance.now();
-  if (cacheRoot === root && cacheItems.length && now - cacheStamp < 48) {
-    refreshGeometry(cacheItems);
+  // Hot remote path: reuse cache longer; only remeasure the focused node.
+  if (cacheRoot === root && cacheItems.length && now - cacheStamp < 140) {
+    if (focusedEl) {
+      for (let i = 0; i < cacheItems.length; i++) {
+        const item = cacheItems[i]!;
+        if (item.el === focusedEl) {
+          const rect = item.el.getBoundingClientRect();
+          item.x = rect.left + rect.width / 2;
+          item.y = rect.top + rect.height / 2;
+          break;
+        }
+      }
+    }
     return cacheItems;
   }
   cacheRoot = root;
@@ -159,13 +162,16 @@ function applyFocused(el: HTMLElement, root: ParentNode = document): void {
     el.focus({ preventScroll: true });
     return;
   }
-  clearFocusedClass(root);
+  // Prefer O(1) clear of previous focus over full-document querySelectorAll.
+  if (focusedEl) {
+    focusedEl.classList.remove(FOCUSED_CLASS);
+    focusedEl.removeAttribute("aria-current");
+  } else {
+    clearFocusedClass(root);
+  }
   focusedEl = el;
   el.classList.add(FOCUSED_CLASS);
   el.setAttribute("aria-current", "true");
-  root.querySelectorAll(`${FOCUSABLE_SELECTOR}[aria-current="true"]`).forEach((node) => {
-    if (node !== el) node.removeAttribute("aria-current");
-  });
   el.focus({ preventScroll: true });
   scrollFocusedIntoView(el);
   el.dispatchEvent(new Event("tv-focus", { bubbles: true }));

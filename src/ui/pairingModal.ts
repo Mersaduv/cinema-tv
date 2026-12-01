@@ -100,8 +100,9 @@ function startTransports(sessionId: string, tvToken: string): void {
     sessionId,
     tvToken,
     onPaired: onPairedUi,
+    onWire: (raw) => poller?.applyWire(raw) ?? false,
     onEvents: (events) => {
-      // Apply immediately on the WS turn — no rAF / debounce.
+      // Apply immediately on the WS/peer turn — no rAF / debounce.
       for (const event of events) poller?.applyEvent(event);
     },
     onRealtimeUp: () => {
@@ -111,7 +112,7 @@ function startTransports(sessionId: string, tvToken: string): void {
       poller?.resumeFallback();
     },
   });
-  // Start fallback immediately; pause as soon as WS opens.
+  // HTTP poll is fallback only — start it, but WS/peer pause it as soon as up.
   poller.start();
   void remoteSocket.start();
 

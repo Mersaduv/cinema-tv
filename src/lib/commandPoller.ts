@@ -122,6 +122,72 @@ export class CommandPoller {
     this.apply(event);
   }
 
+  /**
+   * Zero-alloc hot path for realtime wire frames (peer/WS).
+   * Returns true when handled so the socket layer can skip RemoteEvent building.
+   */
+  applyWire(raw: Record<string, unknown>): boolean {
+    const type = String(raw.type || "");
+    if (type === "dpad") {
+      const dir = String(raw.dir || "").toLowerCase();
+      if (dir === "up" || dir === "down" || dir === "left" || dir === "right") {
+        this.notifyPaired();
+        moveFocus(dir);
+        return true;
+      }
+      return false;
+    }
+    if (type === "select") {
+      this.notifyPaired();
+      this.activateFocused();
+      return true;
+    }
+    if (type === "back") {
+      this.notifyPaired();
+      this.handleBack();
+      return true;
+    }
+    if (type === "home") {
+      this.notifyPaired();
+      navigate("home");
+      return true;
+    }
+    return false;
+  }
+
+  private activateFocused(): void {
+    const active =
+      getFocusedElement() ||
+      document.querySelector<HTMLElement>(`.is-focused`) ||
+      (document.activeElement as HTMLElement | null);
+    active?.click();
+  }
+
+  private handleBack(): void {
+    if (isPlayerOpen()) {
+      closePlayerScreen();
+      return;
+    }
+    const modal = document.querySelector(".modal-overlay:not([data-tv-player])");
+    if (modal) {
+      (modal.querySelector('[data-action="close"]') as HTMLElement | null)?.click();
+      return;
+    }
+    const detailSheet = document.querySelector(".detail-overlay");
+    if (detailSheet) {
+      (detailSheet.querySelector('[data-action="close-detail-sheet"]') as HTMLElement | null)?.click();
+      return;
+    }
+    const infoBack = document.querySelector<HTMLElement>(
+      '.detail-page[data-detail-view="info"] [data-detail-action="info-back"]',
+    );
+    if (infoBack) {
+      infoBack.click();
+      return;
+    }
+    navigate("home");
+  }
+
   private apply(event: RemoteEvent): void {
     if (event.type === "remote.key") {
       const key = String(event.payload.key || "").toUpperCase();
@@ -129,38 +195,9 @@ export class CommandPoller {
       else if (key === "RIGHT") moveFocus("right");
       else if (key === "UP") moveFocus("up");
       else if (key === "DOWN") moveFocus("down");
-      else if (key === "OK") {
-        const active =
-          getFocusedElement() ||
-          document.querySelector<HTMLElement>(`.is-focused`) ||
-          (document.activeElement as HTMLElement | null);
-        active?.click();
-      } else if (key === "HOME") {
-        navigate("home");
-      } else if (key === "BACK") {
-        if (isPlayerOpen()) {
-          closePlayerScreen();
-          return;
-        }
-        const modal = document.querySelector(".modal-overlay:not([data-tv-player])");
-        if (modal) {
-          (modal.querySelector('[data-action="close"]') as HTMLElement | null)?.click();
-          return;
-        }
-        const detailSheet = document.querySelector(".detail-overlay");
-        if (detailSheet) {
-          (detailSheet.querySelector('[data-action="close-detail-sheet"]') as HTMLElement | null)?.click();
-          return;
-        }
-        const infoBack = document.querySelector<HTMLElement>(
-          '.detail-page[data-detail-view="info"] [data-detail-action="info-back"]',
-        );
-        if (infoBack) {
-          infoBack.click();
-          return;
-        }
-        navigate("home");
-      }
+      else if (key === "OK") this.activateFocused();
+      else if (key === "HOME") navigate("home");
+      else if (key === "BACK") this.handleBack();
       return;
     }
 

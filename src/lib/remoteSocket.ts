@@ -1,34 +1,42 @@
 import { API_BASE_URL } from "../config";
 import type { RemoteEvent } from "./commandPoller";
+import { RemotePeer } from "./remotePeer";
 import { normalizeWireToEvents } from "./remoteProtocol";
 
 type SocketOptions = {
   sessionId: string;
   tvToken: string;
   onEvents: (events: RemoteEvent[]) => void;
+  /** Zero-alloc hot path for D-pad / select / back / home. */
+  onWire?: (raw: Record<string, unknown>) => boolean;
   onStatus?: (line: string) => void;
   onPaired?: () => void;
-  /** Fired when WS is usable — pause HTTP poll. */
+  /** Fired when WS or Peer is usable — pause HTTP poll. */
   onRealtimeUp?: () => void;
-  /** Fired when WS drops — resume HTTP fallback. */
+  /** Fired when both WS and Peer are down — resume HTTP fallback. */
   onRealtimeDown?: () => void;
 };
 
 /**
- * TV-side WebSocket consumer (movie.af relay model).
- * HTTP CommandPoller is only a fallback while this is down.
+ * TV-side transport (movie.af model):
+ * - WebRTC DataChannel = primary (instant)
+ * - WebSocket relay = signaling + fallback
+ * - HTTP CommandPoller = last resort
  */
 export class RemoteSocket {
   private socket: WebSocket | null = null;
+  private peer: RemotePeer | null = null;
   private intentionalClose = false;
   private reconnectTimer: number | null = null;
   private pairedNotified = false;
   private realtimeUp = false;
+  private wsUp = false;
+  private peerUp = false;
 
   constructor(private readonly options: SocketOptions) {}
 
   get isOpen(): boolean {
-    return this.socket?.readyState === WebSocket.OPEN;
+    return this.peer?.connected || this.socket?.readyState === WebSocket.OPEN;
   }
 
   async start(): Promise<void> {
@@ -37,8 +45,9 @@ export class RemoteSocket {
       const joined = await this.join();
       await this.open(joined.tvWsUrl);
     } catch (error) {
-      this.realtimeUp = false;
-      this.options.onRealtimeDown?.();
+      this.wsUp = false;
+      this.peerUp = false;
+      this.markDown();
       this.options.onStatus?.(
         error instanceof Error ? error.message : "WS join failed — using HTTP poll",
       );
@@ -52,18 +61,23 @@ export class RemoteSocket {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    this.peer?.disconnect();
+    this.peer = null;
     this.socket?.close();
     this.socket = null;
+    this.wsUp = false;
+    this.peerUp = false;
     this.markDown();
   }
 
   send(message: Record<string, unknown>): void {
+    if (this.peer?.send(message)) return;
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
     }
   }
 
-  /** Publish screen_state to phone; HTTP mirror is best-effort and throttled by caller. */
+  /** Publish screen_state to phone; prefer peer, then WS. */
   publishScreenState(screen: string, extra: Record<string, unknown> = {}): void {
     const message = {
       type: "screen_state",
@@ -71,9 +85,11 @@ export class RemoteSocket {
       language: "fa",
       ...extra,
     };
-    this.send(message);
-    // Only HTTP-mirror when WS is down (phone may still use poll path via Laravel publish).
-    if (this.socket?.readyState === WebSocket.OPEN) return;
+    if (this.peer?.send(message)) return;
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify(message));
+      return;
+    }
     void fetch(
       `${API_BASE_URL}/tv/sessions/${encodeURIComponent(this.options.sessionId)}/state`,
       {
@@ -91,6 +107,11 @@ export class RemoteSocket {
     ).catch(() => undefined);
   }
 
+  private refreshRealtime(): void {
+    if (this.wsUp || this.peerUp) this.markUp();
+    else this.markDown();
+  }
+
   private markUp(): void {
     if (this.realtimeUp) return;
     this.realtimeUp = true;
@@ -101,6 +122,51 @@ export class RemoteSocket {
     if (!this.realtimeUp) return;
     this.realtimeUp = false;
     this.options.onRealtimeDown?.();
+  }
+
+  private ensurePeer(): RemotePeer {
+    if (this.peer) return this.peer;
+    this.peer = new RemotePeer({
+      sendSignal: (payload) => {
+        if (this.socket?.readyState === WebSocket.OPEN) {
+          this.socket.send(JSON.stringify({ type: "signal", payload }));
+        }
+      },
+      onConnectedChange: (connected) => {
+        this.peerUp = connected;
+        if (connected) {
+          this.options.onStatus?.("Peer متصل");
+          this.notifyPaired();
+        }
+        this.refreshRealtime();
+      },
+      onMessage: (msg) => this.ingest(msg),
+    });
+    return this.peer;
+  }
+
+  private ingest(parsed: Record<string, unknown>): void {
+    if (parsed.type === "status") {
+      if (parsed.state === "peer_joined" && parsed.role === "phone") {
+        this.notifyPaired();
+      }
+      return;
+    }
+    if (parsed.type === "pong" || parsed.type === "ping") return;
+    if (parsed.type === "screen_state") return;
+    if (parsed.type === "signal") return;
+
+    // Fast path — skip eventId / array alloc when handler can apply wire directly.
+    if (this.options.onWire?.(parsed)) {
+      this.notifyPaired();
+      return;
+    }
+
+    const events = normalizeWireToEvents(parsed);
+    if (events.length) {
+      this.notifyPaired();
+      this.options.onEvents(events);
+    }
   }
 
   private async join(): Promise<{ tvWsUrl: string }> {
@@ -137,7 +203,8 @@ export class RemoteSocket {
       let settled = false;
       ws.onopen = () => {
         this.options.onStatus?.("WS متصل");
-        this.markUp();
+        this.wsUp = true;
+        this.refreshRealtime();
         settled = true;
         resolve();
       };
@@ -149,25 +216,25 @@ export class RemoteSocket {
       };
       ws.onclose = () => {
         this.socket = null;
-        this.markDown();
+        this.wsUp = false;
+        this.refreshRealtime();
         if (!this.intentionalClose) this.scheduleReconnect();
       };
       ws.onmessage = (event) => {
         try {
           const parsed = JSON.parse(String(event.data)) as Record<string, unknown>;
-          if (parsed.type === "status") {
-            if (parsed.state === "peer_joined" && parsed.role === "phone") {
-              this.notifyPaired();
-            }
+          if (parsed.type === "signal" && parsed.payload && typeof parsed.payload === "object") {
+            void this.ensurePeer()
+              .handleSignal(
+                parsed.payload as {
+                  description?: RTCSessionDescriptionInit;
+                  candidate?: RTCIceCandidateInit;
+                },
+              )
+              .catch(() => undefined);
             return;
           }
-          if (parsed.type === "pong" || parsed.type === "ping") return;
-          if (parsed.type === "screen_state") return;
-          const events = normalizeWireToEvents(parsed);
-          if (events.length) {
-            this.notifyPaired();
-            this.options.onEvents(events);
-          }
+          this.ingest(parsed);
         } catch {
           // ignore
         }
@@ -186,6 +253,6 @@ export class RemoteSocket {
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       void this.start();
-    }, 2000);
+    }, 1200);
   }
 }
