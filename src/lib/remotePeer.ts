@@ -14,9 +14,9 @@ type PeerCallbacks = {
   onMessage: (message: Record<string, unknown>) => void;
 };
 
+// Single STUN — fewer ICE candidates on the shared command WS (movie.af model).
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
 ];
 
 export class RemotePeer {
@@ -134,13 +134,14 @@ export class RemotePeer {
       iceServers: ICE_SERVERS,
       bundlePolicy: "max-bundle",
       rtcpMuxPolicy: "require",
-      iceCandidatePoolSize: 4,
+      iceCandidatePoolSize: 0,
     });
     this.peer = pc;
     this.iceQueue = [];
 
     pc.onicecandidate = (event) => {
       if (this.peer !== pc || !event.candidate) return;
+      if (event.candidate.type === "relay") return;
       this.callbacks.sendSignal({ candidate: event.candidate.toJSON() });
     };
     pc.onconnectionstatechange = () => {

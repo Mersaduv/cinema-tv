@@ -5,8 +5,9 @@ import {
   getActivePlayerRemoteAdapter,
   isPlayerOpen,
 } from "../player";
-import { getFocusedElement, moveFocus } from "./focus";
+import { focusElement, getFocusedElement, moveFocus } from "./focus";
 import { navigate } from "./router";
+import { activatePairingModalButton } from "../ui/pairingActions";
 
 export type RemoteEvent = {
   version: number;
@@ -24,12 +25,12 @@ type PollerOptions = {
   onPaired?: () => void;
 };
 
-/** HTTP fallback only while WS is down (movie.af uses WS/DataChannel, not poll). */
-const POLL_MS_WS_DOWN = 450;
+/** HTTP fallback cadence — only while WS+peer are down. */
+const POLL_MS_WS_DOWN = 600;
 
 /**
- * HTTP command pull.
- * Always-on but slow while WS is up so Network stays quiet and HTTP remotes still work.
+ * HTTP command pull (last resort).
+ * Must stay paused whenever WS or peer is up — never on the hot path.
  */
 export class CommandPoller {
   private timer: number | null = null;
@@ -127,28 +128,28 @@ export class CommandPoller {
    * Returns true when handled so the socket layer can skip RemoteEvent building.
    */
   applyWire(raw: Record<string, unknown>): boolean {
-    const type = String(raw.type || "");
+    const type = raw.type;
     if (type === "dpad") {
-      const dir = String(raw.dir || "").toLowerCase();
+      const dir = raw.dir;
       if (dir === "up" || dir === "down" || dir === "left" || dir === "right") {
-        this.notifyPaired();
+        if (!this.pairedNotified) this.notifyPaired();
         moveFocus(dir);
         return true;
       }
       return false;
     }
     if (type === "select") {
-      this.notifyPaired();
+      if (!this.pairedNotified) this.notifyPaired();
       this.activateFocused();
       return true;
     }
     if (type === "back") {
-      this.notifyPaired();
+      if (!this.pairedNotified) this.notifyPaired();
       this.handleBack();
       return true;
     }
     if (type === "home") {
-      this.notifyPaired();
+      if (!this.pairedNotified) this.notifyPaired();
       navigate("home");
       return true;
     }
@@ -156,11 +157,30 @@ export class CommandPoller {
   }
 
   private activateFocused(): void {
-    const active =
-      getFocusedElement() ||
-      document.querySelector<HTMLElement>(`.is-focused`) ||
-      (document.activeElement as HTMLElement | null);
-    active?.click();
+    // Pairing modal: run action imperatively (synthetic click breaks after DOM rebuild).
+    if (activatePairingModalButton()) return;
+
+    const overlay = document.querySelector<HTMLElement>(".modal-overlay");
+    let active = getFocusedElement();
+    if (active && !active.isConnected) active = null;
+    if (!active) {
+      active = document.querySelector<HTMLElement>(`.is-focused`);
+    }
+    if (overlay && (!active || !overlay.contains(active))) {
+      active =
+        overlay.querySelector<HTMLElement>("[data-tv-focusable].is-focused") ||
+        overlay.querySelector<HTMLElement>('[data-tv-autofocus="1"]') ||
+        overlay.querySelector<HTMLElement>("[data-tv-focusable]");
+    }
+    if (!active) {
+      active = document.activeElement as HTMLElement | null;
+    }
+    if (!active) return;
+
+    if (!active.classList.contains("is-focused")) {
+      focusElement(active);
+    }
+    active.click();
   }
 
   private handleBack(): void {

@@ -11,6 +11,11 @@ type SocketOptions = {
   onWire?: (raw: Record<string, unknown>) => boolean;
   onStatus?: (line: string) => void;
   onPaired?: () => void;
+  /**
+   * Phone left / session reset — TV should remint pairing code.
+   * `immediate` true for explicit remote_left / session_reset.
+   */
+  onRemoteLeft?: (info: { reason: string; immediate: boolean }) => void;
   /** Fired when WS or Peer is usable — pause HTTP poll. */
   onRealtimeUp?: () => void;
   /** Fired when both WS and Peer are down — resume HTTP fallback. */
@@ -18,10 +23,10 @@ type SocketOptions = {
 };
 
 /**
- * TV-side transport (movie.af model):
- * - WebRTC DataChannel = primary (instant)
- * - WebSocket relay = signaling + fallback
- * - HTTP CommandPoller = last resort
+ * TV-side transport (movie.af live model):
+ * - WebSocket relay = primary instant path
+ * - WebRTC DataChannel = optional LAN upgrade
+ * - HTTP CommandPoller = last resort only when realtime is down
  */
 export class RemoteSocket {
   private socket: WebSocket | null = null;
@@ -32,6 +37,8 @@ export class RemoteSocket {
   private realtimeUp = false;
   private wsUp = false;
   private peerUp = false;
+  private remoteGoneTimer: number | null = null;
+  private remoteLeftFired = false;
 
   constructor(private readonly options: SocketOptions) {}
 
@@ -57,6 +64,7 @@ export class RemoteSocket {
 
   stop(): void {
     this.intentionalClose = true;
+    this.clearRemoteGoneTimer();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -145,10 +153,58 @@ export class RemoteSocket {
     return this.peer;
   }
 
+  private clearRemoteGoneTimer(): void {
+    if (this.remoteGoneTimer !== null) {
+      window.clearTimeout(this.remoteGoneTimer);
+      this.remoteGoneTimer = null;
+    }
+  }
+
+  private fireRemoteLeft(reason: string, immediate: boolean): void {
+    if (this.intentionalClose || this.remoteLeftFired) return;
+    if (immediate) {
+      this.clearRemoteGoneTimer();
+      this.remoteLeftFired = true;
+      this.options.onRemoteLeft?.({ reason, immediate: true });
+      return;
+    }
+    // Grace — phone may briefly reconnect (refresh / network blip).
+    this.clearRemoteGoneTimer();
+    this.remoteGoneTimer = window.setTimeout(() => {
+      this.remoteGoneTimer = null;
+      if (this.intentionalClose || this.remoteLeftFired) return;
+      this.remoteLeftFired = true;
+      this.options.onRemoteLeft?.({ reason, immediate: false });
+    }, 2200);
+  }
+
   private ingest(parsed: Record<string, unknown>): void {
     if (parsed.type === "status") {
-      if (parsed.state === "peer_joined" && parsed.role === "phone") {
+      const state = String(parsed.state || "");
+      const role = String(parsed.role || "");
+      const reason = String(parsed.reason || state);
+
+      if (state === "peer_joined" && role === "phone") {
+        this.clearRemoteGoneTimer();
+        this.remoteLeftFired = false;
         this.notifyPaired();
+        return;
+      }
+      if (state === "leaving" && role === "phone") {
+        this.fireRemoteLeft(reason || "leaving", true);
+        return;
+      }
+      if (state === "remote_left") {
+        this.fireRemoteLeft(reason || "remote_left", true);
+        return;
+      }
+      if (state === "disconnected" && reason === "session_reset") {
+        this.fireRemoteLeft("session_reset", true);
+        return;
+      }
+      if (state === "peer_left" && role === "phone") {
+        this.fireRemoteLeft("peer_left", false);
+        return;
       }
       return;
     }
@@ -158,7 +214,7 @@ export class RemoteSocket {
 
     // Fast path — skip eventId / array alloc when handler can apply wire directly.
     if (this.options.onWire?.(parsed)) {
-      this.notifyPaired();
+      if (!this.pairedNotified) this.notifyPaired();
       return;
     }
 
@@ -250,9 +306,10 @@ export class RemoteSocket {
 
   private scheduleReconnect(): void {
     if (this.intentionalClose || this.reconnectTimer !== null) return;
+    // Fast relay recovery — keep the movie.af-style instant path alive.
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       void this.start();
-    }, 1200);
+    }, 350);
   }
 }

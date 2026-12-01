@@ -5,6 +5,10 @@ import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
 import { ensureGuestProfile } from "../lib/guestProfile";
 import { getRoute, navigate, onRouteChange } from "../lib/router";
 import { RemoteSocket } from "../lib/remoteSocket";
+import {
+  recoverPairingModalFocus,
+  setPairingActionRunner,
+} from "./pairingActions";
 
 export type RemoteSessionPayload = {
   sessionId: string;
@@ -29,10 +33,92 @@ let routeUnsub: (() => void) | null = null;
 let cachedSession: RemoteSessionPayload | null = null;
 let statusTimer: number | null = null;
 let lastPublishedScreen = "";
+let remintInFlight = false;
 
 function onPairedUi(): void {
-  const overlay = document.querySelector<HTMLElement>(".modal-overlay[data-pairing-modal]");
-  if (overlay) showConnected(overlay);
+  const overlay = document.querySelector<HTMLElement>(
+    ".modal-overlay[data-pairing-modal]",
+  );
+  if (!overlay) return;
+  // Do NOT rebuild connected UI on every first keypress — that detaches
+  // the focused button and makes remote OK click a dead DOM node.
+  if (overlay.getAttribute("data-paired") === "1") {
+    recoverPairingModalFocus(overlay);
+    return;
+  }
+  showConnected(overlay);
+}
+
+/**
+ * Phone left / browser closed / session kicked.
+ * Stop transports, clear local session, open pairing with a fresh code.
+ */
+export function handleRemoteDisconnected(reason = "remote_left"): void {
+  if (remintInFlight) return;
+  remintInFlight = true;
+  void (async () => {
+    try {
+      stopTransports();
+      stopStatusPoll();
+
+      const previous = cachedSession || loadStoredSession();
+      // Best-effort end — may already be ended by phone leave API.
+      if (previous?.sessionId && previous.tvToken) {
+        try {
+          await fetch(
+            `${API_BASE_URL}/tv/sessions/${encodeURIComponent(previous.sessionId)}`,
+            {
+              method: "DELETE",
+              headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${previous.tvToken}`,
+                "X-Cinema-TV-Token": previous.tvToken,
+              },
+              cache: "no-store",
+              keepalive: true,
+            },
+          );
+        } catch {
+          // ignore
+        }
+      }
+      clearStoredSession();
+
+      const host =
+        document.querySelector<HTMLElement>("#modal-root") ||
+        document.querySelector<HTMLElement>("#app") ||
+        document.body;
+
+      // Drop any stale connected modal so openPairingModal mints a new code.
+      const existing = host.querySelector<HTMLElement>(
+        ".modal-overlay[data-pairing-modal]",
+      );
+      if (existing) {
+        existing.remove();
+        active = null;
+      }
+
+      await openPairingModal(host);
+
+      const overlay = host.querySelector<HTMLElement>(
+        ".modal-overlay[data-pairing-modal]",
+      );
+      const body = overlay?.querySelector("#pairing-body");
+      if (body && !body.querySelector(".pairing-disconnect-note")) {
+        const note = document.createElement("p");
+        note.className = "muted pairing-disconnect-note";
+        note.textContent =
+          reason === "peer_left"
+            ? "ارتباط ریموت قطع شد — کد جدید صادر شد."
+            : "ریموت قطع شد — برای اتصال دوباره کد جدید را اسکن یا وارد کنید.";
+        body.prepend(note);
+      }
+      invalidateFocusCache();
+      if (overlay) focusFirst(overlay);
+    } finally {
+      remintInFlight = false;
+    }
+  })();
 }
 
 function defaultModalActionsHtml(opts?: { connected?: boolean }): string {
@@ -95,7 +181,7 @@ function startTransports(sessionId: string, tvToken: string): void {
     },
   });
 
-  // movie.af path: WS is primary (instant). HTTP poll only while WS is down.
+  // movie.af path: WS is primary (instant). Do NOT start HTTP poll while joining.
   remoteSocket = new RemoteSocket({
     sessionId,
     tvToken,
@@ -105,15 +191,17 @@ function startTransports(sessionId: string, tvToken: string): void {
       // Apply immediately on the WS/peer turn — no rAF / debounce.
       for (const event of events) poller?.applyEvent(event);
     },
+    onRemoteLeft: ({ reason }) => {
+      handleRemoteDisconnected(reason);
+    },
     onRealtimeUp: () => {
       poller?.pause();
     },
     onRealtimeDown: () => {
+      // Last resort only when both WS and peer are down.
       poller?.resumeFallback();
     },
   });
-  // HTTP poll is fallback only — start it, but WS/peer pause it as soon as up.
-  poller.start();
   void remoteSocket.start();
 
   const publish = () => {
@@ -134,6 +222,7 @@ function startTransports(sessionId: string, tvToken: string): void {
   };
   publish();
   routeUnsub = onRouteChange(() => publish());
+  startPairedWatch(sessionId, tvToken);
 }
 
 function toFaDigits(value: string): string {
@@ -195,7 +284,7 @@ function stopStatusPoll(): void {
 async function fetchSessionStatus(
   sessionId: string,
   tvToken: string,
-): Promise<string | null> {
+): Promise<string | null | "ended" | "error"> {
   try {
     const response = await fetch(
       `${API_BASE_URL}/tv/sessions/${encodeURIComponent(sessionId)}/heartbeat`,
@@ -209,15 +298,37 @@ async function fetchSessionStatus(
         cache: "no-store",
       },
     );
+    // Phone leave ends the session → TV token no longer authorizes.
+    if (response.status === 403 || response.status === 404) return "ended";
     const json = (await response.json()) as {
       success?: boolean;
       data?: { status?: string };
     };
-    if (!response.ok || !json.success) return null;
-    return json.data?.status || null;
+    if (!response.ok || !json.success) return "error";
+    const status = json.data?.status || null;
+    if (status === "ended" || status === "locked") return "ended";
+    return status;
   } catch {
-    return null;
+    return "error";
   }
+}
+
+/** While paired, poll lightly so a silent phone leave still remints the code. */
+function startPairedWatch(sessionId: string, tvToken: string): void {
+  stopStatusPoll();
+  const tick = async () => {
+    const status = await fetchSessionStatus(sessionId, tvToken);
+    if (status === "ended") {
+      handleRemoteDisconnected("session_ended");
+      return;
+    }
+    statusTimer = window.setTimeout(() => {
+      void tick();
+    }, 4500);
+  };
+  statusTimer = window.setTimeout(() => {
+    void tick();
+  }, 4500);
 }
 
 function showConnected(overlay: HTMLElement): void {
@@ -228,6 +339,16 @@ function showConnected(overlay: HTMLElement): void {
 
   if (cachedSession) {
     storeSession({ ...cachedSession, status: "paired" });
+  }
+
+  // Second call (e.g. poller onPaired after socket already showed UI): keep DOM stable.
+  if (already) {
+    const actions = overlay.querySelector(".modal-actions");
+    if (actions && !actions.querySelector('[data-action="close"]')) {
+      actions.innerHTML = defaultModalActionsHtml({ connected: true });
+    }
+    recoverPairingModalFocus(overlay);
+    return;
   }
 
   const body = overlay.querySelector("#pairing-body");
@@ -241,16 +362,13 @@ function showConnected(overlay: HTMLElement): void {
       </div>
     `;
   }
-  // Always restore actions so «دریافت کد جدید» never disappears after reconnect UI updates.
   if (actions) {
     actions.innerHTML = defaultModalActionsHtml({ connected: true });
   }
-  // Connected modal owns the remote until user picks ادامه / کد جدید.
   invalidateFocusCache();
   const cont = overlay.querySelector<HTMLElement>('[data-action="close"]');
   const refresh = overlay.querySelector<HTMLElement>('[data-action="refresh"]');
   if (cont) {
-    // Prefer ادامه; keep autofocus marker so moveFocus stays in-modal.
     cont.setAttribute("data-tv-autofocus", "1");
     refresh?.removeAttribute("data-tv-autofocus");
     focusElement(cont, overlay);
@@ -263,6 +381,7 @@ function startStatusPoll(overlay: HTMLElement, session: RemoteSessionPayload): v
   stopStatusPoll();
   if (session.status === "paired") {
     showConnected(overlay);
+    startPairedWatch(session.sessionId, session.tvToken);
     return;
   }
 
@@ -272,6 +391,11 @@ function startStatusPoll(overlay: HTMLElement, session: RemoteSessionPayload): v
     if (!overlay.isConnected) return;
     if (status === "paired") {
       showConnected(overlay);
+      startPairedWatch(session.sessionId, session.tvToken);
+      return;
+    }
+    if (status === "ended") {
+      handleRemoteDisconnected("session_ended");
       return;
     }
     statusTimer = window.setTimeout(() => {
@@ -454,9 +578,7 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
     applySession(result.data, refresh);
   };
 
-  const onClick = (event: Event) => {
-    const target = event.target as HTMLElement | null;
-    const action = target?.closest<HTMLElement>("[data-action]")?.getAttribute("data-action");
+  const runAction = (action: string) => {
     if (action === "close") {
       close();
     } else if (action === "refresh" || action === "retry") {
@@ -468,8 +590,15 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
     }
   };
 
+  const onClick = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    const action = target?.closest<HTMLElement>("[data-action]")?.getAttribute("data-action");
+    if (action) runAction(action);
+  };
+
   const close = () => {
     stopStatusPoll();
+    setPairingActionRunner(null);
     overlay.removeEventListener("click", onClick);
     overlay.remove();
     active = null;
@@ -477,6 +606,7 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
     void ensureGuestProfile();
   };
 
+  setPairingActionRunner(runAction);
   overlay.addEventListener("click", onClick);
   active = { close };
   focusFirst(overlay);
