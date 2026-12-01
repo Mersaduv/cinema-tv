@@ -8,13 +8,17 @@ import {
   moveFocus,
 } from "./lib/focus";
 import { getRoute, navigate, onRouteChange, startRouter, type RouteState } from "./lib/router";
+import { closePlayerScreen } from "./player";
 import {
   bindCatalogScreen,
   renderCatalogScreen,
   renderCategoryScreen,
 } from "./screens/catalog";
+import { renderCollectionsScreen } from "./screens/collections";
 import { bindDetailScreen, renderDetailScreen } from "./screens/detail";
+import { renderHistoryScreen } from "./screens/history";
 import { bindHomeScreen, renderHomeScreen } from "./screens/home";
+import { renderProfileScreen } from "./screens/profile";
 import { bindSearchScreen, renderSearchScreen } from "./screens/search";
 import { renderSettingsScreen } from "./screens/settings";
 import { bindHeroFocus } from "./ui/hero";
@@ -63,6 +67,12 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       main = await renderCategoryScreen(route);
     } else if (route.name === "search") {
       main = renderSearchScreen();
+    } else if (route.name === "profile") {
+      main = await renderProfileScreen();
+    } else if (route.name === "collections") {
+      main = await renderCollectionsScreen();
+    } else if (route.name === "history") {
+      main = renderHistoryScreen();
     } else if (route.name === "settings") {
       main = renderSettingsScreen();
     } else if (
@@ -106,7 +116,12 @@ export async function mountApp(root: HTMLElement): Promise<void> {
 
   window.addEventListener("keydown", (event) => {
     if (isBackKey(event)) {
-      const modal = document.querySelector(".modal-overlay");
+      if (document.querySelector("[data-tv-player]")) {
+        event.preventDefault();
+        closePlayerScreen();
+        return;
+      }
+      const modal = document.querySelector(".modal-overlay[data-pairing-modal]");
       if (modal) {
         event.preventDefault();
         closePairingModal();

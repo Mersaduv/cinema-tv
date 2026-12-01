@@ -3,6 +3,12 @@ import { categoryMoreHref } from "../lib/categoryHref";
 import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
 import { RAIL_ITEM_LIMIT } from "../lib/homeRails";
 import { cssUrl, mediaUrl } from "../lib/mediaUrl";
+import {
+  fetchMoviePlayback,
+  fetchSeriesEpisodePlayback,
+  openPlayerScreen,
+  sourceFromDirectUrl,
+} from "../player";
 import { navigate } from "../lib/router";
 import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
 import { icons } from "../ui/icons";
@@ -249,33 +255,21 @@ function openOverlay(host: HTMLElement, title: string, bodyHtml: string): void {
   });
 }
 
-function openPlayerOverlay(host: HTMLElement, src: string, title: string): void {
-  const existing = host.querySelector(".detail-overlay");
-  existing?.remove();
-  const overlay = document.createElement("div");
-  overlay.className = "detail-overlay modal-overlay player-overlay";
-  overlay.innerHTML = `
-    <div class="player-sheet" role="dialog" aria-modal="true">
-      <div class="player-sheet-head">
-        <strong>${esc(title)}</strong>
-        <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close-detail-sheet" data-tv-autofocus="1">بستن</button>
-      </div>
-      <video class="detail-player" controls autoplay playsinline src="${esc(src)}"></video>
-    </div>
-  `;
-  host.appendChild(overlay);
-  invalidateFocusCache();
-  focusFirst(overlay);
-  overlay.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement | null;
-    const action = target?.closest<HTMLElement>("[data-action]")?.getAttribute("data-action");
-    if (action === "close-detail-sheet" || target === overlay) {
-      overlay.querySelector("video")?.pause();
-      overlay.remove();
+async function launchPlayer(
+  host: HTMLElement,
+  source: Parameters<typeof openPlayerScreen>[0]["source"],
+): Promise<void> {
+  // Close any detail sheet first so player owns focus/remote.
+  host.querySelector(".detail-overlay")?.remove();
+  await openPlayerScreen({
+    host,
+    source,
+    onClose: () => {
       invalidateFocusCache();
       const play = document.querySelector<HTMLElement>('[data-detail-action="play"]');
       if (play) focusElement(play);
-    }
+      else focusFirst(document);
+    },
   });
 }
 
@@ -583,20 +577,16 @@ export function bindDetailScreen(root: HTMLElement): void {
       if (action === "play") {
         void (async () => {
           if (kind === "movie") {
-            const playback = await apiGet<{
-              playback?: { progressive_url?: string; master_playlist_url?: string; hls_url?: string };
-            }>(`/movies/${encodeURIComponent(slug)}/playback`);
-            const pb = playback.data?.playback || asRecord(playback.data);
-            const src = str(pb.progressive_url, pb.master_playlist_url, pb.hls_url);
-            if (src && !src.includes(".m3u8")) {
-              openPlayerOverlay(modalHost, src, title);
-              return;
+            try {
+              const source = await fetchMoviePlayback(slug, title);
+              if (!source.hlsUrl && !source.progressiveUrl) {
+                toast("منبع پخش در دسترس نیست");
+                return;
+              }
+              await launchPlayer(modalHost, source);
+            } catch (error) {
+              toast(error instanceof Error ? error.message : "خطای پخش");
             }
-            if (src) {
-              toast("پخش HLS به‌زودی — فعلاً تریلر را امتحان کنید");
-              return;
-            }
-            toast("منبع پخش در دسترس نیست");
             return;
           }
           page.querySelector<HTMLElement>('[data-detail-action="seasons"]')?.click();
@@ -608,12 +598,9 @@ export function bindDetailScreen(root: HTMLElement): void {
           toast("تریلر موجود نیست");
           return;
         }
-        if (/\.(mp4|webm|ogg)(\?|$)/i.test(trailer)) {
-          openPlayerOverlay(modalHost, trailer, `تریلر — ${title}`);
-          return;
-        }
-        window.open(trailer, "_blank", "noopener,noreferrer");
-        toast("تریلر در مرورگر باز شد");
+        void launchPlayer(modalHost, sourceFromDirectUrl(`تریلر — ${title}`, trailer, "trailer")).catch(
+          (error) => toast(error instanceof Error ? error.message : "خطای پخش"),
+        );
         return;
       }
       if (action === "info") {
@@ -641,7 +628,7 @@ export function bindDetailScreen(root: HTMLElement): void {
               .map((ep) => {
                 const en = ep.episode_number ?? "";
                 const et = str(ep.title, ep.name, `قسمت ${en}`);
-                const playable = Boolean(ep.hls_url || ep.video_url);
+                const playable = Boolean(ep.hls_url || ep.video_url) || Number(en) > 0;
                 return `
                   <button
                     type="button"
@@ -650,6 +637,8 @@ export function bindDetailScreen(root: HTMLElement): void {
                     data-tv-zone="modal"
                     data-tv-row="episodes-s${sn}"
                     data-ep-src="${esc(str(ep.video_url, ep.hls_url))}"
+                    data-ep-season="${esc(String(sn))}"
+                    data-ep-number="${esc(String(en || ""))}"
                     data-ep-title="${esc(`${title} — ${et}`)}"
                     ${playable ? "" : "disabled"}
                   >
@@ -670,17 +659,33 @@ export function bindDetailScreen(root: HTMLElement): void {
         openOverlay(modalHost, "فصل‌ها و قسمت‌ها", body);
         modalHost.querySelectorAll<HTMLElement>("[data-ep-src]").forEach((epBtn) => {
           epBtn.addEventListener("click", () => {
-            const src = epBtn.getAttribute("data-ep-src") || "";
-            const epTitle = epBtn.getAttribute("data-ep-title") || title;
-            if (!src) {
-              toast("این قسمت قابل پخش نیست");
-              return;
-            }
-            if (src.includes(".m3u8")) {
-              toast("پخش HLS به‌زودی");
-              return;
-            }
-            openPlayerOverlay(modalHost, src, epTitle);
+            void (async () => {
+              const src = epBtn.getAttribute("data-ep-src") || "";
+              const epTitle = epBtn.getAttribute("data-ep-title") || title;
+              const seasonNum = Number(epBtn.getAttribute("data-ep-season") || "1");
+              const episodeNum = Number(epBtn.getAttribute("data-ep-number") || "0");
+              try {
+                if (episodeNum > 0) {
+                  const source = await fetchSeriesEpisodePlayback(
+                    slug,
+                    epTitle,
+                    seasonNum,
+                    episodeNum,
+                  );
+                  if (source.hlsUrl || source.progressiveUrl) {
+                    await launchPlayer(modalHost, source);
+                    return;
+                  }
+                }
+                if (!src) {
+                  toast("این قسمت قابل پخش نیست");
+                  return;
+                }
+                await launchPlayer(modalHost, sourceFromDirectUrl(epTitle, src, "series"));
+              } catch (error) {
+                toast(error instanceof Error ? error.message : "خطای پخش");
+              }
+            })();
           });
         });
       }

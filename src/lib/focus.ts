@@ -361,7 +361,8 @@ function resolveMove(
   const sidebar = inZone(items, "sidebar");
   const chrome = inZone(items, "chrome");
 
-  if (zone === "modal") {
+  // Modal + fullscreen TV player: trap focus until closed.
+  if (zone === "modal" || zone === "player") {
     if (direction === "up" || direction === "down") {
       return (
         stepVerticalInZone(sameZone, from, direction) ||

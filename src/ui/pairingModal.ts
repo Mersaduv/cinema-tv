@@ -2,6 +2,7 @@ import { API_BASE_URL, REMOTE_PUBLIC_BASE } from "../config";
 import { apiPost } from "../lib/api";
 import { CommandPoller } from "../lib/commandPoller";
 import { focusElement, focusFirst, invalidateFocusCache } from "../lib/focus";
+import { ensureGuestProfile } from "../lib/guestProfile";
 import { navigate } from "../lib/router";
 
 export type RemoteSessionPayload = {
@@ -133,6 +134,7 @@ function showConnected(overlay: HTMLElement): void {
   if (overlay.getAttribute("data-paired") === "1") return;
   overlay.setAttribute("data-paired", "1");
   stopStatusPoll();
+  void ensureGuestProfile();
 
   if (cachedSession) {
     storeSession({ ...cachedSession, status: "paired" });
@@ -356,6 +358,8 @@ export async function openPairingModal(host: HTMLElement): Promise<void> {
     overlay.removeEventListener("click", onClick);
     overlay.remove();
     active = null;
+    // tv.movie.af: bootstrap guest profile when remote modal closes / after pair.
+    void ensureGuestProfile();
   };
 
   overlay.addEventListener("click", onClick);

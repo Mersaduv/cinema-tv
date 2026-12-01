@@ -1,4 +1,10 @@
 import { API_BASE_URL } from "../config";
+import {
+  applyMediaRemoteAction,
+  closePlayerScreen,
+  getActivePlayerRemoteAdapter,
+  isPlayerOpen,
+} from "../player";
 import { getFocusedElement, moveFocus } from "./focus";
 import { navigate } from "./router";
 
@@ -124,7 +130,11 @@ export class CommandPoller {
       } else if (key === "HOME") {
         navigate("home");
       } else if (key === "BACK") {
-        const modal = document.querySelector(".modal-overlay");
+        if (isPlayerOpen()) {
+          closePlayerScreen();
+          return;
+        }
+        const modal = document.querySelector(".modal-overlay:not([data-tv-player])");
         if (modal) {
           (modal.querySelector('[data-action="close"]') as HTMLElement | null)?.click();
           return;
@@ -147,8 +157,13 @@ export class CommandPoller {
     }
 
     if (event.type === "remote.navigate") {
+      if (isPlayerOpen()) closePlayerScreen();
       const destination = String(event.payload.destination || "");
-      if (["home", "movies", "series", "search", "settings"].includes(destination)) {
+      if (
+        ["home", "movies", "series", "search", "settings", "profile", "collections", "history"].includes(
+          destination,
+        )
+      ) {
         navigate(destination);
       }
       return;
@@ -160,6 +175,10 @@ export class CommandPoller {
     }
 
     if (event.type === "remote.media") {
+      const adapter = getActivePlayerRemoteAdapter();
+      if (adapter) {
+        void applyMediaRemoteAction(adapter, event.payload);
+      }
       window.dispatchEvent(
         new CustomEvent("cinema-remote-media", { detail: event.payload }),
       );

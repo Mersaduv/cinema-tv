@@ -3,12 +3,15 @@ import type { RouteName } from "../lib/router";
 import { navigate } from "../lib/router";
 import { icons } from "./icons";
 
-/** Labels aligned with cinema-front TvSidebarNav */
+/** Order mirrors tv.movie.af sidebar (حساب first, ریموت at bottom). */
 const NAV: Array<{ id: RouteName; label: string; hash: string; icon: string }> = [
-  { id: "home", label: "خانه", hash: "#/home", icon: icons.home },
-  { id: "movies", label: "فیلم", hash: "#/movies", icon: icons.movies },
-  { id: "series", label: "سریال", hash: "#/series", icon: icons.series },
+  { id: "profile", label: "حساب", hash: "#/profile", icon: icons.account },
   { id: "search", label: "جستجو", hash: "#/search", icon: icons.search },
+  { id: "home", label: "خانه", hash: "#/home", icon: icons.home },
+  { id: "movies", label: "فیلم‌ها", hash: "#/movies", icon: icons.movies },
+  { id: "series", label: "سریال‌ها", hash: "#/series", icon: icons.series },
+  { id: "collections", label: "کالکشن‌ها", hash: "#/collections", icon: icons.collections },
+  { id: "history", label: "پخش شده", hash: "#/history", icon: icons.history },
   { id: "settings", label: "تنظیمات", hash: "#/settings", icon: icons.settings },
 ];
 

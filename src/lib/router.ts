@@ -4,6 +4,9 @@ export type RouteName =
   | "series"
   | "search"
   | "settings"
+  | "profile"
+  | "collections"
+  | "history"
   | "diag"
   | "detail"
   | "category";
@@ -72,6 +75,9 @@ function parseHash(): RouteState {
   if (parts[0] === "series") return { name: "series" };
   if (parts[0] === "search") return { name: "search" };
   if (parts[0] === "settings") return { name: "settings" };
+  if (parts[0] === "profile" || parts[0] === "account") return { name: "profile" };
+  if (parts[0] === "collections") return { name: "collections" };
+  if (parts[0] === "history" || parts[0] === "recent") return { name: "history" };
   if (parts[0] === "movie" && parts[1]) {
     return { name: "detail", kind: "movie", slug: decodeURIComponent(parts[1]) };
   }
