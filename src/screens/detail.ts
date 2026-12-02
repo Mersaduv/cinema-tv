@@ -21,20 +21,27 @@ type DetailPayload = {
   [key: string]: unknown;
 };
 
+type Episode = {
+  id?: number | string;
+  episode_number?: number;
+  title?: string;
+  name?: string;
+  synopsis?: string;
+  still_url?: string | null;
+  still_image?: { original?: string | null; src?: string | null } | null;
+  duration_minutes?: number | null;
+  runtime?: number | null;
+  hls_url?: string | null;
+  video_url?: string | null;
+  has_dubbed?: boolean;
+  dubbed_audio_url?: string | null;
+};
+
 type Season = {
   season_number?: number;
   name?: string;
   title?: string;
-  episodes?: Array<{
-    id?: number | string;
-    episode_number?: number;
-    title?: string;
-    name?: string;
-    synopsis?: string;
-    still_url?: string | null;
-    hls_url?: string | null;
-    video_url?: string | null;
-  }>;
+  episodes?: Episode[];
 };
 
 type CastMember = {
@@ -301,12 +308,19 @@ function renderCastCard(member: CastMember, index: number): string {
   `;
 }
 
-function renderInfoMetaItem(label: string, value: string): string {
+function renderInfoMetaItem(label: string, value: string, index: number): string {
   return `
-    <div class="detail-info-meta-item">
+    <button
+      type="button"
+      class="detail-info-meta-item"
+      data-tv-focusable
+      data-tv-zone="detail"
+      data-tv-row="info-meta-${Math.floor(index / 3)}"
+      tabindex="0"
+    >
       <div class="detail-info-meta-label">${esc(label)}</div>
       <div class="detail-info-meta-value">${esc(value || "—")}</div>
-    </div>
+    </button>
   `;
 }
 
@@ -435,6 +449,11 @@ export async function renderDetailScreen(
     : `<div class="empty">بازیگری ثبت نشده</div>`;
 
   const seasonsJson = esc(JSON.stringify(seasons));
+  const seriesDubbed = item.has_dubbed === true || item.has_dubbed_audio === true ? "1" : "0";
+  const seriesEpRuntime = str(
+    item.episode_runtime_minutes,
+    details.episode_runtime_minutes,
+  );
 
   return `
     <div
@@ -444,6 +463,8 @@ export async function renderDetailScreen(
       data-detail-title="${esc(title)}"
       data-detail-trailer="${esc(trailer)}"
       data-detail-seasons='${seasonsJson}'
+      data-detail-has-dubbed="${seriesDubbed}"
+      data-detail-ep-runtime="${esc(seriesEpRuntime)}"
       data-detail-view="main"
     >
       <div class="detail-main-view" data-detail-panel="main">
@@ -472,16 +493,6 @@ export async function renderDetailScreen(
             <p class="detail-synopsis">${esc(overview || "بدون خلاصه")}</p>
             <div class="detail-actions">${actions}</div>
           </div>
-
-          <button
-            type="button"
-            class="detail-chevron"
-            data-tv-focusable
-            data-tv-zone="detail"
-            data-tv-row="detail-chevron"
-            data-detail-action="scroll-similar"
-            title="مشابه"
-          >${icons.chevronDown}</button>
         </section>
 
         <div class="detail-similar" id="detail-similar">
@@ -509,37 +520,188 @@ export async function renderDetailScreen(
           </section>
 
           <section class="detail-info-meta" aria-label="اطلاعات تکمیلی">
-            ${renderInfoMetaItem("مبدأ", origin || "—")}
-            ${renderInfoMetaItem("زبان‌های صوتی", audio)}
-            ${renderInfoMetaItem("دسته‌بندی", genres || "—")}
-            ${renderInfoMetaItem("تاریخ انتشار", year || "—")}
-            ${renderInfoMetaItem("مدت زمان", duration || "—")}
-            ${renderInfoMetaItem("رده سنی", age || "—")}
+            ${renderInfoMetaItem("مبدأ", origin || "—", 0)}
+            ${renderInfoMetaItem("زبان‌های صوتی", audio, 1)}
+            ${renderInfoMetaItem("دسته‌بندی", genres || "—", 2)}
+            ${renderInfoMetaItem("تاریخ انتشار", year || "—", 3)}
+            ${renderInfoMetaItem("مدت زمان", duration || "—", 4)}
+            ${renderInfoMetaItem("رده سنی", age || "—", 5)}
           </section>
         </div>
       </div>
+
+      <div class="detail-seasons-view" data-detail-panel="seasons" hidden></div>
     </div>
   `;
 }
 
-function setDetailView(page: HTMLElement, view: "main" | "info"): void {
+function setDetailView(page: HTMLElement, view: "main" | "info" | "seasons"): void {
   page.setAttribute("data-detail-view", view);
   const main = page.querySelector<HTMLElement>('[data-detail-panel="main"]');
   const info = page.querySelector<HTMLElement>('[data-detail-panel="info"]');
+  const seasonsPanel = page.querySelector<HTMLElement>('[data-detail-panel="seasons"]');
   if (main) main.hidden = view !== "main";
   if (info) info.hidden = view !== "info";
+  if (seasonsPanel) seasonsPanel.hidden = view !== "seasons";
   invalidateFocusCache();
+  const tvMain = page.closest<HTMLElement>(".tv-main");
+  if (tvMain) tvMain.scrollTop = 0;
   if (view === "info") {
     const firstCast = info?.querySelector<HTMLElement>(".cast-card[data-tv-focusable]");
+    const firstMeta = info?.querySelector<HTMLElement>(
+      ".detail-info-meta-item[data-tv-focusable]",
+    );
     const back = info?.querySelector<HTMLElement>('[data-detail-action="info-back"]');
+    // Prefer cast, else meta cards — back stays as Up escape hatch.
     if (firstCast) focusElement(firstCast);
+    else if (firstMeta) focusElement(firstMeta);
     else if (back) focusElement(back);
+    else focusFirst(page);
+    return;
+  }
+  if (view === "seasons") {
+    const firstEp = seasonsPanel?.querySelector<HTMLElement>(
+      ".seasons-ep-card[data-tv-focusable]:not([disabled])",
+    );
+    const firstTab = seasonsPanel?.querySelector<HTMLElement>(
+      ".seasons-tab.is-active[data-tv-focusable], .seasons-tab[data-tv-focusable]",
+    );
+    // Land on first episode so remote OK plays immediately; tabs stay one Up away.
+    if (firstEp) focusElement(firstEp);
+    else if (firstTab) focusElement(firstTab);
     else focusFirst(page);
     return;
   }
   const play = main?.querySelector<HTMLElement>('[data-detail-action="play"]');
   if (play) focusElement(play);
   else focusFirst(page);
+}
+
+function episodeDurationLabel(
+  ep: Episode,
+  fallbackMinutes: string,
+): string {
+  const mins =
+    typeof ep.duration_minutes === "number" && ep.duration_minutes > 0
+      ? ep.duration_minutes
+      : typeof ep.runtime === "number" && ep.runtime > 0
+        ? ep.runtime
+        : Number(fallbackMinutes) || 0;
+  if (!mins) return "";
+  return `${toFa(String(mins))} دقیقه`;
+}
+
+function episodeHasDub(ep: Episode, seriesDubbed: boolean): boolean {
+  if (ep.has_dubbed === true) return true;
+  if (ep.dubbed_audio_url) return true;
+  return seriesDubbed;
+}
+
+function renderEpisodeCard(
+  ep: Episode,
+  index: number,
+  opts: {
+    seriesTitle: string;
+    seriesDubbed: boolean;
+    fallbackRuntime: string;
+  },
+): string {
+  const en = ep.episode_number ?? index + 1;
+  const et = str(ep.title, ep.name, `قسمت ${en}`);
+  const still = cssUrl(
+    ep.still_url || ep.still_image?.original || ep.still_image?.src || "",
+  );
+  const duration = episodeDurationLabel(ep, opts.fallbackRuntime);
+  const dubbed = episodeHasDub(ep, opts.seriesDubbed);
+  const playable = Boolean(ep.hls_url || ep.video_url) || Number(en) > 0;
+  const row = `seasons-ep-${Math.floor(index / 4)}`;
+  return `
+    <button
+      type="button"
+      class="seasons-ep-card"
+      data-tv-focusable
+      data-tv-zone="rails"
+      data-tv-row="${row}"
+      ${index === 0 ? 'data-tv-autofocus="1"' : ""}
+      data-ep-src="${esc(str(ep.video_url, ep.hls_url))}"
+      data-ep-season=""
+      data-ep-number="${esc(String(en))}"
+      data-ep-title="${esc(`${opts.seriesTitle} — ${et}`)}"
+      ${playable ? "" : "disabled"}
+    >
+      <div class="seasons-ep-thumb"${still ? ` style="background-image:url('${still}')"` : ""}>
+        ${dubbed ? `<span class="seasons-ep-badge seasons-ep-badge-dub">دوبله</span>` : ""}
+        ${duration ? `<span class="seasons-ep-badge seasons-ep-badge-dur">${esc(duration)}</span>` : ""}
+      </div>
+      <div class="seasons-ep-meta">
+        <span class="seasons-ep-label">قسمت ${toFa(String(en))} - ${esc(et)}</span>
+      </div>
+    </button>
+  `;
+}
+
+function renderSeasonsPanelHtml(
+  title: string,
+  seasons: Season[],
+  activeIndex: number,
+  opts: { seriesDubbed: boolean; fallbackRuntime: string },
+): string {
+  const safeIndex = Math.max(0, Math.min(activeIndex, seasons.length - 1));
+  const active = seasons[safeIndex];
+  const sn = active?.season_number ?? safeIndex + 1;
+  const eps = active?.episodes || [];
+  const tabs = seasons
+    .map((season, index) => {
+      const num = season.season_number ?? index + 1;
+      return `
+        <button
+          type="button"
+          class="seasons-tab${index === safeIndex ? " is-active" : ""}"
+          data-tv-focusable
+          data-tv-zone="detail"
+          data-tv-row="season-tabs"
+          data-season-index="${index}"
+        >فصل ${toFa(String(num))}</button>
+      `;
+    })
+    .join("");
+
+  const grid =
+    eps
+      .map((ep, index) => {
+        const card = renderEpisodeCard(ep, index, {
+          seriesTitle: title,
+          seriesDubbed: opts.seriesDubbed,
+          fallbackRuntime: opts.fallbackRuntime,
+        });
+        return card.replace(
+          'data-ep-season=""',
+          `data-ep-season="${esc(String(sn))}"`,
+        );
+      })
+      .join("") || `<div class="empty seasons-empty">قسمتی برای این فصل نیست</div>`;
+
+  return `
+    <button
+      type="button"
+      class="detail-back"
+      data-tv-focusable
+      data-tv-zone="detail-back"
+      data-tv-row="detail-back"
+      data-detail-action="seasons-back"
+    >${icons.back}<span>بازگشت</span></button>
+
+    <div class="catalog-pager seasons-pager" aria-label="صفحه‌بندی قسمت‌ها">
+      <button type="button" class="catalog-pager-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="seasons-pager" data-seasons-scroll="up" title="بالا">${icons.chevronUp}</button>
+      <button type="button" class="catalog-pager-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="seasons-pager" data-seasons-scroll="down" title="پایین">${icons.pageDown}</button>
+    </div>
+
+    <div class="seasons-inner">
+      <h1 class="seasons-title">${esc(title)}</h1>
+      <div class="seasons-tabs" role="tablist">${tabs}</div>
+      <div class="seasons-ep-grid" data-seasons-grid>${grid}</div>
+    </div>
+  `;
 }
 
 export function bindDetailScreen(root: HTMLElement): void {
@@ -569,6 +731,100 @@ export function bindDetailScreen(root: HTMLElement): void {
     window.setTimeout(() => el?.classList.remove("is-visible"), 2200);
   };
 
+  const seriesDubbed = page.getAttribute("data-detail-has-dubbed") === "1";
+  const fallbackRuntime = page.getAttribute("data-detail-ep-runtime") || "";
+  let activeSeasonIndex = 0;
+
+  const bindSeasonsInteractions = (panel: HTMLElement) => {
+    panel.querySelectorAll<HTMLElement>("[data-detail-action='seasons-back']").forEach((btn) => {
+      btn.addEventListener("click", () => setDetailView(page, "main"));
+    });
+
+    panel.querySelectorAll<HTMLElement>(".seasons-tab[data-season-index]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const next = Number(tab.getAttribute("data-season-index") || "0");
+        if (!Number.isFinite(next) || next === activeSeasonIndex) {
+          focusElement(tab);
+          return;
+        }
+        openSeasonsView(next, true);
+      });
+    });
+
+    panel.querySelectorAll<HTMLElement>("[data-seasons-scroll]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const grid = panel.querySelector<HTMLElement>("[data-seasons-grid]");
+        const scroller = page.closest<HTMLElement>(".tv-main");
+        if (!scroller) return;
+        const amount = Math.max(280, Math.floor(scroller.clientHeight * 0.7));
+        const dir = btn.getAttribute("data-seasons-scroll") === "up" ? -1 : 1;
+        scroller.scrollBy({ top: dir * amount, behavior: "auto" });
+        // Prefer focusing a visible episode after page scroll.
+        if (grid) {
+          const cards = Array.from(
+            grid.querySelectorAll<HTMLElement>(".seasons-ep-card[data-tv-focusable]"),
+          );
+          const mainRect = scroller.getBoundingClientRect();
+          const visible = cards.find((card) => {
+            const r = card.getBoundingClientRect();
+            return r.top >= mainRect.top + 40 && r.bottom <= mainRect.bottom - 40;
+          });
+          if (visible) focusElement(visible);
+        }
+      });
+    });
+
+    panel.querySelectorAll<HTMLElement>("[data-ep-number]").forEach((epBtn) => {
+      epBtn.addEventListener("click", () => {
+        void (async () => {
+          const src = epBtn.getAttribute("data-ep-src") || "";
+          const epTitle = epBtn.getAttribute("data-ep-title") || title;
+          const seasonNum = Number(epBtn.getAttribute("data-ep-season") || "1");
+          const episodeNum = Number(epBtn.getAttribute("data-ep-number") || "0");
+          try {
+            if (episodeNum > 0) {
+              const source = await fetchSeriesEpisodePlayback(
+                slug,
+                epTitle,
+                seasonNum,
+                episodeNum,
+              );
+              if (source.hlsUrl || source.progressiveUrl) {
+                await launchPlayer(modalHost, source);
+                return;
+              }
+            }
+            if (!src) {
+              toast("این قسمت قابل پخش نیست");
+              return;
+            }
+            await launchPlayer(modalHost, sourceFromDirectUrl(epTitle, src, "series"));
+          } catch (error) {
+            toast(error instanceof Error ? error.message : "خطای پخش");
+          }
+        })();
+      });
+    });
+  };
+
+  const openSeasonsView = (seasonIndex = 0, focusTab = false) => {
+    const panel = page.querySelector<HTMLElement>('[data-detail-panel="seasons"]');
+    if (!panel || !seasons.length) return;
+    activeSeasonIndex = Math.max(0, Math.min(seasonIndex, seasons.length - 1));
+    panel.innerHTML = renderSeasonsPanelHtml(title, seasons, activeSeasonIndex, {
+      seriesDubbed,
+      fallbackRuntime,
+    });
+    bindSeasonsInteractions(panel);
+    setDetailView(page, "seasons");
+    if (focusTab) {
+      const tab = panel.querySelector<HTMLElement>(
+        `.seasons-tab[data-season-index="${activeSeasonIndex}"]`,
+      );
+      if (tab) focusElement(tab);
+    }
+  };
+
   page.querySelectorAll<HTMLElement>("[data-detail-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const action = btn.getAttribute("data-detail-action");
@@ -576,15 +832,8 @@ export function bindDetailScreen(root: HTMLElement): void {
         navigate(kind === "movie" ? "movies" : "series");
         return;
       }
-      if (action === "info-back") {
+      if (action === "info-back" || action === "seasons-back") {
         setDetailView(page, "main");
-        return;
-      }
-      if (action === "scroll-similar") {
-        const target = root.querySelector<HTMLElement>("#detail-similar");
-        target?.scrollIntoView({ behavior: "auto", block: "start" });
-        const firstCard = target?.querySelector<HTMLElement>("[data-tv-focusable]");
-        if (firstCard) focusElement(firstCard);
         return;
       }
       if (action === "play") {
@@ -633,74 +882,7 @@ export function bindDetailScreen(root: HTMLElement): void {
           toast("فصلی ثبت نشده");
           return;
         }
-        const body = seasons
-          .map((season, index) => {
-            const sn = season.season_number ?? index + 1;
-            const eps = season.episodes || [];
-            const epHtml = eps
-              .map((ep) => {
-                const en = ep.episode_number ?? "";
-                const et = str(ep.title, ep.name, `قسمت ${en}`);
-                const playable = Boolean(ep.hls_url || ep.video_url) || Number(en) > 0;
-                return `
-                  <button
-                    type="button"
-                    class="detail-episode"
-                    data-tv-focusable
-                    data-tv-zone="modal"
-                    data-tv-row="episodes-s${sn}"
-                    data-ep-src="${esc(str(ep.video_url, ep.hls_url))}"
-                    data-ep-season="${esc(String(sn))}"
-                    data-ep-number="${esc(String(en || ""))}"
-                    data-ep-title="${esc(`${title} — ${et}`)}"
-                    ${playable ? "" : "disabled"}
-                  >
-                    <span class="detail-episode-num">${toFa(String(en))}</span>
-                    <span class="detail-episode-title">${esc(et)}</span>
-                  </button>
-                `;
-              })
-              .join("");
-            return `
-              <section class="detail-season-block">
-                <h3>${esc(str(season.name, season.title, `فصل ${sn}`))}</h3>
-                <div class="detail-episode-list">${epHtml || `<p class="muted">قسمتی نیست</p>`}</div>
-              </section>
-            `;
-          })
-          .join("");
-        openOverlay(modalHost, "فصل‌ها و قسمت‌ها", body);
-        modalHost.querySelectorAll<HTMLElement>("[data-ep-src]").forEach((epBtn) => {
-          epBtn.addEventListener("click", () => {
-            void (async () => {
-              const src = epBtn.getAttribute("data-ep-src") || "";
-              const epTitle = epBtn.getAttribute("data-ep-title") || title;
-              const seasonNum = Number(epBtn.getAttribute("data-ep-season") || "1");
-              const episodeNum = Number(epBtn.getAttribute("data-ep-number") || "0");
-              try {
-                if (episodeNum > 0) {
-                  const source = await fetchSeriesEpisodePlayback(
-                    slug,
-                    epTitle,
-                    seasonNum,
-                    episodeNum,
-                  );
-                  if (source.hlsUrl || source.progressiveUrl) {
-                    await launchPlayer(modalHost, source);
-                    return;
-                  }
-                }
-                if (!src) {
-                  toast("این قسمت قابل پخش نیست");
-                  return;
-                }
-                await launchPlayer(modalHost, sourceFromDirectUrl(epTitle, src, "series"));
-              } catch (error) {
-                toast(error instanceof Error ? error.message : "خطای پخش");
-              }
-            })();
-          });
-        });
+        openSeasonsView(0, false);
       }
     });
   });

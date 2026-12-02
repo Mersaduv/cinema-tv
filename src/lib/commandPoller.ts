@@ -198,11 +198,11 @@ export class CommandPoller {
       (detailSheet.querySelector('[data-action="close-detail-sheet"]') as HTMLElement | null)?.click();
       return;
     }
-    const infoBack = document.querySelector<HTMLElement>(
-      '.detail-page[data-detail-view="info"] [data-detail-action="info-back"]',
+    const panelBack = document.querySelector<HTMLElement>(
+      '.detail-page[data-detail-view="info"] [data-detail-action="info-back"], .detail-page[data-detail-view="seasons"] [data-detail-action="seasons-back"]',
     );
-    if (infoBack) {
-      infoBack.click();
+    if (panelBack) {
+      panelBack.click();
       return;
     }
     navigate("home");

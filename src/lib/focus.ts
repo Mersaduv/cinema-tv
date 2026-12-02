@@ -185,6 +185,21 @@ function scrollFocusedIntoView(el: HTMLElement): void {
     }
     return;
   }
+
+  // Detail panels (اطلاعات بیشتر / فصل‌ها): keep focused cards visible inside .tv-main.
+  const tvMain = el.closest<HTMLElement>(".tv-main");
+  if (tvMain && el.closest(".detail-info-view, .detail-seasons-view, .detail-page")) {
+    const elRect = el.getBoundingClientRect();
+    const mainRect = tvMain.getBoundingClientRect();
+    const pad = 24;
+    if (elRect.top < mainRect.top + pad) {
+      tvMain.scrollTop += elRect.top - mainRect.top - pad;
+    } else if (elRect.bottom > mainRect.bottom - pad) {
+      tvMain.scrollTop += elRect.bottom - mainRect.bottom + pad;
+    }
+    return;
+  }
+
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
 }
 
@@ -468,17 +483,16 @@ function resolveMove(
     return spatialInZone(sameZone, from, direction);
   }
 
-  // Detail back button (top-left): stays put horizontally; Down lands on پخش.
+  // Detail back button (top-left): stays put; Down lands on first detail control.
   if (zone === "detail-back") {
     if (direction === "down") {
       return pickTopDetailAction(detail) || pickClosestY(detail, from.y);
     }
-    if (direction === "up") return null;
-    // Left/Right: stay on back (don't jump into sidebar/missing zones).
-    return spatialInZone(sameZone, from, direction);
+    // Up / Left / Right: stay on back so it never "walks" across the stage.
+    return null;
   }
 
-  // Detail actions / chevron / cast
+  // Detail actions / cast / info meta
   if (zone === "detail") {
     if (direction === "up" || direction === "down") {
       const within =
@@ -495,8 +509,7 @@ function resolveMove(
       return null;
     }
 
-    // Horizontal inside detail (e.g. cast row). Do not leak to sidebar from mid-stack
-    // unless we are clearly at the visual right edge with no peer.
+    // Horizontal inside detail (e.g. cast / meta row).
     const peers = linePeers(sameZone, from);
     const at = peers.findIndex((p) => p.el === from.el);
     if (at >= 0) {
@@ -507,9 +520,12 @@ function resolveMove(
     const spatial = spatialInZone(sameZone, from, direction);
     if (spatial) return spatial;
 
+    // Only jump to back from the first column of a row (physical left edge).
     if (direction === "left" && detailBack.length) {
-      // Physical left edge → back button.
-      return detailBack[0]!;
+      const rowPeers = sameZone
+        .filter((i) => i.row === from.row)
+        .sort((a, b) => a.x - b.x);
+      if (rowPeers[0]?.el === from.el) return detailBack[0]!;
     }
     if (direction === "right" && sidebar.length) {
       return pickClosestY(sidebar, from.y) || sidebar[0]!;

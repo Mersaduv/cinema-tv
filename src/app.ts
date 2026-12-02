@@ -151,11 +151,11 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       }
       if (getRoute().name === "detail") {
         event.preventDefault();
-        const infoBack = document.querySelector<HTMLElement>(
-          '.detail-page[data-detail-view="info"] [data-detail-action="info-back"]',
+        const panelBack = document.querySelector<HTMLElement>(
+          '.detail-page[data-detail-view="info"] [data-detail-action="info-back"], .detail-page[data-detail-view="seasons"] [data-detail-action="seasons-back"]',
         );
-        if (infoBack) {
-          infoBack.click();
+        if (panelBack) {
+          panelBack.click();
           return;
         }
         const kind = getRoute().kind;
