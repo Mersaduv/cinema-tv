@@ -56,56 +56,78 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const overlay = document.createElement("div");
   overlay.className = "player-overlay modal-overlay tv-player-overlay";
   overlay.setAttribute("data-tv-player", "1");
+  // Root is LTR like cinema-front PlayerShell — Persian labels stay readable.
   overlay.innerHTML = `
-    <div class="tv-player" role="dialog" aria-modal="true" aria-label="پخش‌کننده">
+    <div class="tv-player" dir="ltr" role="dialog" aria-modal="true" aria-label="پخش‌کننده">
       <video class="tv-player-video" playsinline webkit-playsinline crossorigin="anonymous"></video>
       <div class="tv-player-shade"></div>
-      <div class="tv-player-top">
-        <button type="button" class="tv-player-back" data-tv-focusable data-tv-zone="player" data-tv-row="player-top" data-player-action="close">
-          ${icons.back}<span>بازگشت</span>
-        </button>
-        <div class="tv-player-title" data-player-title>${esc(source.title)}</div>
-        <div class="tv-player-engine muted" data-player-engine></div>
+      <div class="tv-player-loading" data-player-loading hidden>
+        <div class="tv-player-spinner" aria-hidden="true"></div>
+        <p>در حال آماده‌سازی پخش…</p>
       </div>
-      <div class="tv-player-center" data-player-center>
-        <button type="button" class="tv-player-playgate" data-tv-focusable data-tv-zone="player" data-tv-row="player-center" data-tv-autofocus="1" data-player-action="toggle">
-          ${icons.play}
-        </button>
-      </div>
-      <div class="tv-player-next" data-player-next hidden>
-        <p data-player-next-label></p>
-        <div class="tv-player-next-actions">
-          <button type="button" class="tv-player-btn is-primary" data-tv-focusable data-tv-zone="player" data-tv-row="player-next" data-player-action="next-now">پخش اکنون</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-next" data-player-action="next-cancel">انصراف</button>
+      <div class="tv-player-seek-flash" data-player-seek-flash hidden></div>
+
+      <div class="tv-player-chrome">
+        <div class="tv-player-top">
+          <div class="tv-player-top-start">
+            <button type="button" class="tv-player-back" data-tv-focusable data-tv-zone="player" data-tv-row="player-top" data-player-action="close">
+              <span class="tv-player-back-icon" aria-hidden="true">${icons.back}</span>
+              <span class="tv-player-back-label">بازگشت</span>
+            </button>
+            <div class="tv-player-title" data-player-title dir="auto">${esc(source.title)}</div>
+          </div>
+          <div class="tv-player-engine" data-player-engine></div>
         </div>
-      </div>
-      <div class="tv-player-menu" data-player-menu hidden></div>
-      <div class="tv-player-hud" data-player-controls>
-        <button type="button" class="tv-player-seekbar" data-tv-focusable data-tv-zone="player" data-tv-row="player-seek" data-player-action="seekbar" aria-label="زمان‌نما">
-          <span class="tv-player-seekbar-track">
-            <span class="tv-player-seekbar-buffer" data-player-buffer></span>
-            <span class="tv-player-seekbar-progress" data-player-progress></span>
-          </span>
-        </button>
-        <div class="tv-player-times">
-          <span data-player-current>۰:۰۰</span>
-          <span data-player-duration>۰:۰۰</span>
+
+        <div class="tv-player-center" data-player-center>
+          <button type="button" class="tv-player-playgate" data-tv-focusable data-tv-zone="player" data-tv-row="player-center" data-tv-autofocus="1" data-player-action="toggle">
+            ${icons.play}
+          </button>
         </div>
-        <div class="tv-player-actions" data-tv-row="player-controls">
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="seek-back" title="-10ث">-۱۰</button>
-          <button type="button" class="tv-player-btn is-primary" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="toggle" data-player-toggle>${icons.play}</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="seek-fwd" title="+10ث">+۱۰</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="vol-down">صدا-</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="vol-up">صدا+</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="mute" data-player-mute>بی‌صدا</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="menu-quality" data-player-quality hidden>کیفیت</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="menu-audio" data-player-audio hidden>صدا</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="menu-subtitle" data-player-subtitle hidden>زیرنویس</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="menu-speed">سرعت</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="prev-ep" data-player-prev hidden>قسمت قبل</button>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="next-ep" data-player-next-ep hidden>قسمت بعد</button>
+
+        <div class="tv-player-next" data-player-next hidden>
+          <p data-player-next-label dir="auto"></p>
+          <div class="tv-player-next-actions">
+            <button type="button" class="tv-player-btn is-primary" data-tv-focusable data-tv-zone="player" data-tv-row="player-next" data-player-action="next-now">پخش اکنون</button>
+            <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-next" data-player-action="next-cancel">انصراف</button>
+          </div>
         </div>
-        <p class="tv-player-status" data-player-status></p>
+
+        <div class="tv-player-menu" data-player-menu hidden></div>
+
+        <div class="tv-player-hud" data-player-controls>
+          <button type="button" class="tv-player-seekbar" data-tv-focusable data-tv-zone="player" data-tv-row="player-seek" data-player-action="seekbar" aria-label="زمان‌نما">
+            <span class="tv-player-seekbar-track">
+              <span class="tv-player-seekbar-buffer" data-player-buffer></span>
+              <span class="tv-player-seekbar-progress" data-player-progress></span>
+              <span class="tv-player-seekbar-thumb" data-player-thumb></span>
+            </span>
+          </button>
+
+          <div class="tv-player-bar">
+            <div class="tv-player-bar-start" data-tv-row="player-controls">
+              <button type="button" class="tv-player-btn is-primary is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="toggle" data-player-toggle aria-label="پخش/توقف">${icons.play}</button>
+              <button type="button" class="tv-player-btn is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="seek-back" aria-label="عقب ۱۰ ثانیه">${icons.rewind}<span class="tv-player-btn-caption">۱۰-</span></button>
+              <button type="button" class="tv-player-btn is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="seek-fwd" aria-label="جلو ۱۰ ثانیه">${icons.forward}<span class="tv-player-btn-caption">۱۰+</span></button>
+              <div class="tv-player-volume">
+                <button type="button" class="tv-player-btn is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="mute" data-player-mute aria-label="بی‌صدا">${icons.volume}</button>
+                <button type="button" class="tv-player-btn is-compact" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="vol-down" aria-label="کاهش صدا">−</button>
+                <button type="button" class="tv-player-btn is-compact" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="vol-up" aria-label="افزایش صدا">+</button>
+              </div>
+              <div class="tv-player-timechip"><span data-player-current>۰:۰۰</span><span class="tv-player-time-sep">/</span><span data-player-duration>۰:۰۰</span></div>
+            </div>
+
+            <div class="tv-player-bar-end" data-tv-row="player-menus">
+              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="prev-ep" data-player-prev hidden>قبلی</button>
+              <button type="button" class="tv-player-btn is-accent" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="next-ep" data-player-next-ep hidden>قسمت بعد</button>
+              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-quality" data-player-quality hidden>کیفیت</button>
+              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-audio" data-player-audio hidden>صدا</button>
+              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-subtitle" data-player-subtitle hidden>زیرنویس</button>
+              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-speed" data-player-speed>سرعت</button>
+            </div>
+          </div>
+          <p class="tv-player-status" data-player-status></p>
+        </div>
       </div>
     </div>
   `;
@@ -121,6 +143,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
 
   const progressEl = overlay.querySelector<HTMLElement>("[data-player-progress]")!;
   const bufferEl = overlay.querySelector<HTMLElement>("[data-player-buffer]")!;
+  const thumbEl = overlay.querySelector<HTMLElement>("[data-player-thumb]")!;
   const currentEl = overlay.querySelector<HTMLElement>("[data-player-current]")!;
   const durationEl = overlay.querySelector<HTMLElement>("[data-player-duration]")!;
   const statusEl = overlay.querySelector<HTMLElement>("[data-player-status]")!;
@@ -136,8 +159,25 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const qualityBtn = overlay.querySelector<HTMLElement>("[data-player-quality]")!;
   const audioBtn = overlay.querySelector<HTMLElement>("[data-player-audio]")!;
   const subtitleBtn = overlay.querySelector<HTMLElement>("[data-player-subtitle]")!;
+  const speedBtn = overlay.querySelector<HTMLElement>("[data-player-speed]")!;
   const prevBtn = overlay.querySelector<HTMLElement>("[data-player-prev]")!;
   const nextEpBtn = overlay.querySelector<HTMLElement>("[data-player-next-ep]")!;
+  const loadingEl = overlay.querySelector<HTMLElement>("[data-player-loading]")!;
+  const seekFlashEl = overlay.querySelector<HTMLElement>("[data-player-seek-flash]")!;
+
+  let seekFlashTimer: number | null = null;
+  const flashSeek = (side: "left" | "right", amount: number) => {
+    seekFlashEl.hidden = false;
+    seekFlashEl.className = `tv-player-seek-flash is-${side}`;
+    seekFlashEl.innerHTML = `
+      <div class="tv-player-seek-flash-icon">${side === "left" ? icons.rewind : icons.forward}</div>
+      <span>${toFa(String(amount))} ثانیه</span>
+    `;
+    if (seekFlashTimer !== null) window.clearTimeout(seekFlashTimer);
+    seekFlashTimer = window.setTimeout(() => {
+      seekFlashEl.hidden = true;
+    }, 700);
+  };
 
   let hideTimer: number | null = null;
   let openMenu: MenuKind = null;
@@ -303,8 +343,10 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const paint = (snap: PlayerSnapshot) => {
     const pct = snap.duration > 0 ? (snap.currentTime / snap.duration) * 100 : 0;
     const buf = snap.duration > 0 ? (snap.bufferedEnd / snap.duration) * 100 : 0;
-    progressEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    const clamped = Math.max(0, Math.min(100, pct));
+    progressEl.style.width = `${clamped}%`;
     bufferEl.style.width = `${Math.max(0, Math.min(100, buf))}%`;
+    thumbEl.style.left = `${clamped}%`;
     currentEl.textContent = formatTime(snap.currentTime);
     durationEl.textContent = formatTime(snap.duration);
     engineEl.textContent =
@@ -315,29 +357,44 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
           : snap.engine === "progressive"
             ? "MP4"
             : "";
-    toggleBtn.innerHTML = snap.isPlaying ? "❚❚" : icons.play;
-    playGate.innerHTML = snap.isPlaying ? "❚❚" : icons.play;
-    muteBtn.textContent = snap.isMuted ? "باصدا" : "بی‌صدا";
+    toggleBtn.innerHTML = snap.isPlaying ? icons.pause : icons.play;
+    playGate.innerHTML = snap.isPlaying ? icons.pause : icons.play;
+    muteBtn.innerHTML = snap.isMuted || snap.volume === 0 ? icons.volumeOff : icons.volume;
     center.hidden = snap.isPlaying;
+    loadingEl.hidden = !(snap.isBuffering && !snap.error && !snap.isEnded);
     qualityBtn.hidden = snap.levels.length === 0;
+    qualityBtn.textContent =
+      snap.selectedQuality < 0
+        ? "کیفیت: خودکار"
+        : `کیفیت: ${snap.levels.find((l) => l.id === snap.selectedQuality)?.label || ""}`;
     audioBtn.hidden = snap.audioOptions.length < 2;
+    audioBtn.textContent = `صدا: ${
+      snap.audioOptions.find((a) => a.id === snap.selectedAudio)?.label || "اصلی"
+    }`;
     subtitleBtn.hidden = !snap.hasSubtitle;
+    subtitleBtn.textContent = snap.subtitleEnabled
+      ? `زیرنویس: ${snap.subtitleOptions.find((s) => s.index === snap.selectedSubtitle)?.label || "روشن"}`
+      : "زیرنویس";
     subtitleBtn.classList.toggle("is-active", snap.subtitleEnabled);
-    statusEl.textContent = snap.error || (snap.isBuffering ? "در حال بافر…" : "");
+    speedBtn.textContent = `سرعت: ${toFa(String(snap.playbackRate))}×`;
+    statusEl.textContent = snap.error || "";
     statusEl.classList.toggle("is-error", Boolean(snap.error));
 
     if (snap.isEnded && source.nextEpisode && !endedHandled) {
       startNextCountdown();
     }
 
-    // Prompt next-episode button near the end (cinema-front: >80%).
     if (
       snap.isPlaying &&
       snap.duration > 0 &&
       snap.currentTime / snap.duration > 0.8 &&
       source.nextEpisode
     ) {
+      nextEpBtn.hidden = false;
       nextEpBtn.classList.add("is-accent");
+    } else if (!source.nextEpisode) {
+      nextEpBtn.hidden = true;
+      nextEpBtn.classList.remove("is-accent");
     } else {
       nextEpBtn.classList.remove("is-accent");
     }
@@ -349,6 +406,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const close = () => {
     if (hideTimer !== null) window.clearTimeout(hideTimer);
     if (nextTimer !== null) window.clearInterval(nextTimer);
+    if (seekFlashTimer !== null) window.clearTimeout(seekFlashTimer);
     window.removeEventListener("keydown", onKeyDown, true);
     overlay.removeEventListener("click", onClick);
     unsub();
@@ -377,8 +435,14 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
       return;
     }
     if (action === "toggle") void controller.togglePlay();
-    if (action === "seek-back") controller.seek(-10);
-    if (action === "seek-fwd") controller.seek(10);
+    if (action === "seek-back") {
+      controller.seek(-10);
+      flashSeek("left", 10);
+    }
+    if (action === "seek-fwd") {
+      controller.seek(10);
+      flashSeek("right", 10);
+    }
     if (action === "vol-up") controller.setVolume(controller.getSnapshot().volume + 0.1);
     if (action === "vol-down") controller.setVolume(controller.getSnapshot().volume - 0.1);
     if (action === "mute") controller.setMuted(!controller.getSnapshot().isMuted);
@@ -416,11 +480,8 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
           0,
           Math.min(1, ((event as MouseEvent).clientX - rect.left) / Math.max(1, rect.width)),
         );
-        // RTL: measure from right
-        const rtl = getComputedStyle(overlay).direction === "rtl";
-        const t = rtl ? 1 - ratio : ratio;
         const duration = controller.getSnapshot().duration;
-        if (duration > 0) controller.seekTo(t * duration);
+        if (duration > 0) controller.seekTo(ratio * duration);
       }
     }
   };
@@ -452,8 +513,14 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
       event.preventDefault();
       event.stopPropagation();
       showHud();
-      if (key === "ArrowLeft") controller.seek(-10);
-      if (key === "ArrowRight") controller.seek(10);
+      if (key === "ArrowLeft") {
+        controller.seek(-10);
+        flashSeek("left", 10);
+      }
+      if (key === "ArrowRight") {
+        controller.seek(10);
+        flashSeek("right", 10);
+      }
       if (key === "ArrowUp") controller.setVolume(controller.getSnapshot().volume + 0.1);
       if (key === "ArrowDown") controller.setVolume(controller.getSnapshot().volume - 0.1);
       return;
@@ -509,13 +576,16 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   focusFirst(overlay);
 
   try {
-    statusEl.textContent = "در حال آماده‌سازی پخش…";
+    loadingEl.hidden = false;
+    statusEl.textContent = "";
     await controller.load(source);
+    loadingEl.hidden = true;
     source = controller.getSource() || source;
     updateNavButtons();
     showHud();
     if (toggleBtn) focusElement(toggleBtn);
   } catch (error) {
+    loadingEl.hidden = true;
     statusEl.textContent = error instanceof Error ? error.message : "خطای پخش";
     statusEl.classList.add("is-error");
     const back = overlay.querySelector<HTMLElement>('[data-player-action="close"]');
