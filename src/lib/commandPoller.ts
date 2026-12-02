@@ -248,13 +248,11 @@ export class CommandPoller {
     }
 
     if (event.type === "remote.media") {
+      // Single apply path — do not also dispatch cinema-remote-media (was double-firing).
       const adapter = getActivePlayerRemoteAdapter();
       if (adapter) {
         void applyMediaRemoteAction(adapter, event.payload);
       }
-      window.dispatchEvent(
-        new CustomEvent("cinema-remote-media", { detail: event.payload }),
-      );
     }
   }
 }

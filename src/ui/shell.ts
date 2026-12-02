@@ -10,7 +10,6 @@ const NAV: Array<{ id: RouteName; label: string; hash: string; icon: string }> =
   { id: "movies", label: "فیلم‌ها", hash: "#/movies", icon: icons.movies },
   { id: "series", label: "سریال‌ها", hash: "#/series", icon: icons.series },
   { id: "collections", label: "کالکشن‌ها", hash: "#/collections", icon: icons.collections },
-  { id: "history", label: "پخش شده", hash: "#/history", icon: icons.history },
 ];
 
 /** Survives shell re-renders on route change. */

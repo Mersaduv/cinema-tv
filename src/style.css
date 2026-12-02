@@ -708,18 +708,33 @@ video {
 .detail-page {
   margin: calc(-28px * var(--tv-ui-scale)) calc(-28px * var(--tv-ui-scale)) 0;
   width: calc(100% + 56px * var(--tv-ui-scale));
+  flex: 0 0 auto;
+  min-height: min-content;
+  overflow: visible;
+}
+
+.detail-main-view {
+  overflow: visible;
 }
 
 .detail-stage {
   position: relative;
-  /* Leave room so the similar rail (8 + more) can sit fully in view below */
-  min-height: clamp(420px, 62vh, 720px);
+  /* Keep hero dominant but leave room for similar rail posters below */
+  min-height: clamp(380px, 54vh, 640px);
   background: #0a0d14 center/cover no-repeat;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: calc(28px * var(--tv-ui-scale)) calc(36px * var(--tv-ui-scale)) calc(48px * var(--tv-ui-scale));
   overflow: hidden;
+}
+
+/* Back chips: keep arrow on the physical left of the label (even in RTL UI). */
+.detail-back,
+.catalog-back-btn,
+.tv-player-back {
+  flex-direction: row;
+  direction: ltr;
 }
 
 .detail-back {
@@ -877,7 +892,9 @@ video {
 }
 
 .detail-similar {
-  padding: calc(18px * var(--tv-ui-scale)) calc(28px * var(--tv-ui-scale)) calc(28px * var(--tv-ui-scale));
+  /* Extra bottom room so poster + title fully clear the viewport when focused */
+  padding: calc(18px * var(--tv-ui-scale)) calc(28px * var(--tv-ui-scale))
+    calc(96px * var(--tv-ui-scale));
   background: #05070b;
   overflow: visible;
 }
@@ -895,8 +912,10 @@ video {
   gap: var(--rail-gap);
   width: 100%;
   max-width: 100%;
-  overflow: hidden;
-  padding: 10px 2px 14px;
+  /* Visible Y so titles/focus ring are not clipped mid-card */
+  overflow-x: hidden;
+  overflow-y: visible;
+  padding: 12px 4px 20px;
   margin: 0;
   box-sizing: border-box;
 }
@@ -1456,18 +1475,46 @@ video {
   padding: 18px 28px 28px;
 }
 
-.tv-player-progress {
-  height: 8px;
+.tv-player-seekbar {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 10px 0;
+  margin-bottom: 4px;
+  cursor: pointer;
+}
+
+.tv-player-seekbar-track {
+  position: relative;
+  display: block;
+  height: 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
   overflow: hidden;
-  margin-bottom: 10px;
 }
 
-.tv-player-progress-bar {
+.tv-player-seekbar-buffer,
+.tv-player-seekbar-progress {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
   height: 100%;
+  border-radius: 999px;
+}
+
+.tv-player-seekbar-buffer {
+  width: 0%;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.tv-player-seekbar-progress {
   width: 0%;
   background: var(--danger);
+}
+
+.tv-player-seekbar.is-focused .tv-player-seekbar-track {
+  box-shadow: var(--focus-ring);
 }
 
 .tv-player-times {
@@ -1505,9 +1552,16 @@ video {
   min-width: 88px;
 }
 
+.tv-player-btn.is-active,
+.tv-player-btn.is-accent {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
 .tv-player-back.is-focused,
 .tv-player-btn.is-focused,
-.tv-player-playgate.is-focused {
+.tv-player-playgate.is-focused,
+.tv-player-menu-item.is-focused {
   outline: none;
   box-shadow: var(--focus-ring);
   border-color: var(--focus);
@@ -1524,6 +1578,103 @@ video {
 
 .tv-player-status.is-error {
   color: var(--bad);
+}
+
+.tv-player-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.tv-player-menu[hidden] {
+  display: none !important;
+}
+
+.tv-player-menu-card {
+  width: min(520px, 92vw);
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 12, 18, 0.96);
+  padding: 18px;
+}
+
+.tv-player-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 20px;
+}
+
+.tv-player-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-player-menu-item {
+  text-align: right;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  padding: 14px 16px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tv-player-menu-item.is-active {
+  border-color: var(--danger);
+  background: rgba(225, 29, 72, 0.18);
+}
+
+.tv-player-next {
+  position: absolute;
+  right: 28px;
+  bottom: 140px;
+  z-index: 4;
+  width: min(420px, 86vw);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 10, 16, 0.92);
+  padding: 18px;
+  color: #fff;
+}
+
+.tv-player-next[hidden] {
+  display: none !important;
+}
+
+.tv-player-next p {
+  margin: 0 0 14px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.tv-player-next-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Persian-friendly cue styling (playerSubtitleStyle equivalent) */
+.tv-player-video::cue {
+  font-family: Vazirmatn, Tahoma, sans-serif;
+  font-size: clamp(20px, 2.4vw, 34px);
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  line-height: 1.45;
 }
 
 /* When HUD hidden, still allow click to reveal */

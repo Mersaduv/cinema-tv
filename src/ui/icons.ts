@@ -1,8 +1,8 @@
 export const icons = {
   account: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3.8a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4Zm0 10c4.2 0 7.7 2.1 7.7 4.7V21H4.3v-2.5c0-2.6 3.5-4.7 7.7-4.7Z"/></svg>`,
   home: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3.2 3.5 10.2V21h5.5v-6.2h6V21H20.5V10.2L12 3.2Z"/></svg>`,
-  movies: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 2v2h2V7H7Zm0 4v2h2v-2H7Zm0 4v2h2v-2H7Zm4-8v10h7V7h-7Z"/></svg>`,
-  series: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 6h16v2H4V6Zm0 4h16v8H4v-8Zm2 2v4h12v-4H6Z"/></svg>`,
+  movies: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M18.6 3.2 20 6.2H4L5.4 3.2h13.2ZM3 7.5h18V19a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19V7.5Zm3.2 2.3v8.2h11.6V9.8H6.2Zm1.8 1.7h8v1.6h-8V11.5Zm0 3h8v1.6h-8v-1.6Z"/></svg>`,
+  series: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4.5h16A2.5 2.5 0 0 1 22.5 7v8A2.5 2.5 0 0 1 20 17.5h-5.2l1.3 2.3h-8.2l1.3-2.3H4A2.5 2.5 0 0 1 1.5 15V7A2.5 2.5 0 0 1 4 4.5ZM4 7v8h16V7H4Zm3.2 1.8h9.6v4.6H7.2V8.8Z"/></svg>`,
   collections: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 5h7v7H4V5Zm9 0h7v7h-7V5ZM4 14h7v7H4v-7Zm9 0h7v7h-7v-7Z"/></svg>`,
   history: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 1-7.3 4.7l1.8.7A6.2 6.2 0 1 0 12 5.8V9l4-4-4-4v3Zm-.9 4.2h1.8v4.1l3.2 1.9-.9 1.5-4.1-2.4V8.2Z"/></svg>`,
   search: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm7.2 9.1 3.1 3.1-1.4 1.4-3.1-3.1 1.4-1.4Z"/></svg>`,

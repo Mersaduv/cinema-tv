@@ -15,4 +15,12 @@ export {
   isPlayerOpen,
   openPlayerScreen,
 } from "./PlayerScreen";
-export type { PlaybackSource, PlayerSnapshot } from "./types";
+export { resumeTimeFor, readProgress, writeProgress } from "./progress";
+export type {
+  AdjacentEpisode,
+  AudioTrackOption,
+  PlaybackSource,
+  PlayerSnapshot,
+  QualityLevel,
+  SubtitleOption,
+} from "./types";
