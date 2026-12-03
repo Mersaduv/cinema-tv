@@ -474,7 +474,10 @@ function resolveMove(
       z !== "modal" &&
       z !== "chrome" &&
       z !== "detail-back" &&
-      z !== "player"
+      z !== "player" &&
+      z !== "search-kb" &&
+      z !== "search-filters" &&
+      z !== "search-results"
     );
   });
   const sidebar = inZone(items, "sidebar");
@@ -482,6 +485,10 @@ function resolveMove(
   const detailBack = inZone(items, "detail-back");
   const detail = inZone(items, "detail");
   const rails = inZone(items, "rails");
+  const searchKb = inZone(items, "search-kb");
+  const searchFilters = inZone(items, "search-filters");
+  const searchResults = inZone(items, "search-results");
+  const searchMain = [...searchFilters, ...searchResults];
 
   // Modal + fullscreen TV player: trap focus until closed.
   if (zone === "modal" || zone === "player") {
@@ -588,8 +595,76 @@ function resolveMove(
     if (direction === "left") {
       return spatialInZone(sameZone, from, direction);
     }
+    // Search back → prefer keyboard / filters over generic content
+    if (searchKb.length) {
+      return pickClosestY(searchKb, from.y) || searchKb[0]!;
+    }
+    if (searchMain.length) {
+      return pickClosestY(searchMain, from.y) || searchMain[0]!;
+    }
     if (contentZones.length) {
       return pickClosestY(contentZones, from.y) || contentZones[0]!;
+    }
+    return null;
+  }
+
+  // Search virtual keyboard (right panel) — LEFT jumps to filters/results
+  if (zone === "search-kb") {
+    if (direction === "up" || direction === "down") {
+      return (
+        stepVerticalInZone(sameZone, from, direction) ||
+        spatialInZone(sameZone, from, direction)
+      );
+    }
+    const peers = linePeers(sameZone, from);
+    const at = peers.findIndex((p) => p.el === from.el);
+    if (at >= 0) {
+      const step = direction === "right" ? 1 : -1;
+      const along = peers[at + step];
+      if (along) return along;
+    }
+    const spatial = spatialInZone(sameZone, from, direction);
+    if (spatial) return spatial;
+    if (direction === "left") {
+      if (searchMain.length) {
+        return pickClosestY(searchMain, from.y) || searchMain[0]!;
+      }
+      if (chrome.length) return chrome[0]!;
+    }
+    return null;
+  }
+
+  // Search filters / results (left panel) — RIGHT jumps to keyboard
+  if (zone === "search-filters" || zone === "search-results") {
+    if (direction === "up" || direction === "down") {
+      const within =
+        stepVerticalInZone(sameZone, from, direction) ||
+        spatialInZone(sameZone, from, direction);
+      if (within) return within;
+      // Cross between filters ↔ results
+      if (direction === "down" && zone === "search-filters" && searchResults.length) {
+        return pickClosestY(searchResults, from.y) || searchResults[0]!;
+      }
+      if (direction === "up" && zone === "search-results" && searchFilters.length) {
+        return pickClosestY(searchFilters, from.y) || searchFilters[0]!;
+      }
+      if (direction === "up" && chrome.length) return chrome[0]!;
+      return null;
+    }
+    const peers = linePeers(sameZone, from);
+    const at = peers.findIndex((p) => p.el === from.el);
+    if (at >= 0) {
+      const step = direction === "right" ? 1 : -1;
+      const along = peers[at + step];
+      if (along) return along;
+    }
+    const spatial = spatialInZone(sameZone, from, direction);
+    if (spatial) return spatial;
+    if (direction === "right" && searchKb.length) {
+      return pickClosestY(searchKb, from.y) || searchKb[0]!;
+    }
+    if (direction === "left" && chrome.length) {
+      return chrome[0]!;
     }
     return null;
   }

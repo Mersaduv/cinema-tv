@@ -181,13 +181,10 @@ function startTransports(sessionId: string, tvToken: string): void {
     onText: (value) => {
       navigate(`search`);
       window.setTimeout(() => {
-        const input = document.querySelector<HTMLInputElement>("#tv-search-input");
-        if (input) {
-          input.value = value;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-          document.querySelector<HTMLButtonElement>("#tv-search-btn")?.click();
-        }
-      }, 50);
+        window.dispatchEvent(
+          new CustomEvent("cinema-tv-search-query", { detail: { value } }),
+        );
+      }, 80);
     },
   });
 

@@ -27,10 +27,15 @@ export function applyRemoteButtonState(root: ParentNode = document): void {
   });
 }
 
-export function renderShell(active: RouteName, mainHtml: string): string {
+export function renderShell(
+  active: RouteName,
+  mainHtml: string,
+  options?: { hideSidebar?: boolean },
+): string {
+  const hideSidebar = Boolean(options?.hideSidebar);
   return `
-    <div class="tv-app">
-      <aside class="tv-sidebar" aria-label="منوی اصلی">
+    <div class="tv-app${hideSidebar ? " is-search-mode" : ""}">
+      <aside class="tv-sidebar" aria-label="منوی اصلی"${hideSidebar ? " hidden" : ""}>
         <div class="brand">
           <img class="brand-logo" src="./cinema_logo.png" alt="Cinema" />
         </div>

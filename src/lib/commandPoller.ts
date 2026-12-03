@@ -205,6 +205,13 @@ export class CommandPoller {
       panelBack.click();
       return;
     }
+    if (document.querySelector("[data-tv-search-page]")) {
+      const searchBack = document.querySelector<HTMLElement>('[data-search-action="back"]');
+      if (searchBack) {
+        searchBack.click();
+        return;
+      }
+    }
     navigate("home");
   }
 

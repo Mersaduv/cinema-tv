@@ -70,7 +70,8 @@ export async function mountApp(root: HTMLElement): Promise<void> {
         : route.name === "category"
           ? "home"
           : route.name;
-    root.innerHTML = renderShell(shellActive, main);
+    const searchMode = route.name === "search";
+    root.innerHTML = renderShell(shellActive, main, { hideSidebar: searchMode });
 
     if (route.name === "home") {
       main = await renderHomeScreen();
@@ -98,7 +99,7 @@ export async function mountApp(root: HTMLElement): Promise<void> {
       main = await renderDetailScreen(route.kind, route.slug);
     }
 
-    root.innerHTML = renderShell(shellActive, main);
+    root.innerHTML = renderShell(shellActive, main, { hideSidebar: searchMode });
     invalidateFocusCache();
     applyRemoteButtonState(root);
     bindRemoteButtons(root);
@@ -160,6 +161,11 @@ export async function mountApp(root: HTMLElement): Promise<void> {
         }
         const kind = getRoute().kind;
         navigate(kind === "series" ? "series" : "movies");
+        return;
+      }
+      if (getRoute().name === "search") {
+        event.preventDefault();
+        navigate("home");
         return;
       }
       if (getRoute().name !== "home") {

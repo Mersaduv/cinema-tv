@@ -1,55 +1,616 @@
 import { apiGet } from "../lib/api";
+import { focusElement, invalidateFocusCache } from "../lib/focus";
+import { extractCatalogItems } from "../lib/homeRails";
+import { navigate } from "../lib/router";
 import { renderPosterCard, type CatalogCard } from "../ui/cards";
+import { icons } from "../ui/icons";
 
-export function renderSearchScreen(): string {
+type NamedOpt = { id?: number | string; name?: string; label?: string; slug?: string; value?: string };
+type FilterOptionsPayload = {
+  catalog_genres?: NamedOpt[];
+  movie_genres?: NamedOpt[];
+  countries?: NamedOpt[];
+  languages?: NamedOpt[];
+  release_years?: Array<number | string>;
+  age_ratings?: Array<number | string>;
+  sort_options?: Array<{ value?: string; label?: string }>;
+};
+
+type FilterKey =
+  | "countries"
+  | "genres"
+  | "languages"
+  | "age"
+  | "sort"
+  | "imdb"
+  | "years";
+
+type ActiveFilters = {
+  countries: string[];
+  genres: string[];
+  languages: string[];
+  age: string[];
+  sort: string;
+  imdb: string;
+  years: string[];
+};
+
+const FILTER_CHIPS: Array<{ key: FilterKey; label: string }> = [
+  { key: "countries", label: "کشورها" },
+  { key: "genres", label: "ژانرها" },
+  { key: "languages", label: "زبان‌ها" },
+  { key: "age", label: "رده سنی" },
+  { key: "sort", label: "مرتب‌سازی" },
+  { key: "imdb", label: "امتیاز IMDb" },
+  { key: "years", label: "سال‌ها" },
+];
+
+const IMDB_OPTIONS = [
+  { value: "", label: "همه" },
+  { value: "5", label: "۵+" },
+  { value: "6", label: "۶+" },
+  { value: "7", label: "۷+" },
+  { value: "8", label: "۸+" },
+  { value: "9", label: "۹+" },
+];
+
+/** Persian TV keyboard — row order matches common IR layouts (چ on visual left in RTL). */
+const FA_ROWS: string[][] = [
+  ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "چ"],
+  ["ش", "س", "ی", "ب", "ل", "ا", "ت", "ن", "م", "ک", "گ"],
+  ["ظ", "ط", "ز", "ر", "ذ", "د", "پ", "و", ".", "،", "؟"],
+  ["۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۰"],
+];
+
+const EN_ROWS: string[][] = [
+  ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+  ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+  ["z", "x", "c", "v", "b", "n", "m", ".", ",", "?"],
+  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+];
+
+const emptyFilters = (): ActiveFilters => ({
+  countries: [],
+  genres: [],
+  languages: [],
+  age: [],
+  sort: "",
+  imdb: "",
+  years: [],
+});
+
+function toFaDigits(value: string): string {
+  return value.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)] ?? d);
+}
+
+function fromFaDigits(value: string): string {
+  return value.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+}
+
+function optLabel(opt: NamedOpt): string {
+  return String(opt.label || opt.name || opt.value || opt.slug || opt.id || "").trim();
+}
+
+function optValue(opt: NamedOpt): string {
+  return String(opt.value ?? opt.id ?? opt.slug ?? opt.name ?? "").trim();
+}
+
+function renderKeyboard(lang: "fa" | "en"): string {
+  const rows = lang === "fa" ? FA_ROWS : EN_ROWS;
+  const langLabel = lang === "fa" ? "FA" : "EN";
   return `
-    <div class="page">
-      <h1>جستجو</h1>
-      <div class="search-box">
-        <input id="tv-search-input" type="text" maxlength="100" placeholder="نام فیلم یا سریال" data-tv-focusable />
-        <button type="button" id="tv-search-btn" data-tv-focusable>جستجو</button>
+    <div class="tv-search-keyboard" data-kb-lang="${lang}" role="group" aria-label="صفحه کلید">
+      ${rows
+        .map(
+          (row, ri) => `
+        <div class="tv-search-kb-row" data-tv-row="search-kb-${ri}">
+          ${row
+            .map((ch) => {
+              const autofocus = lang === "fa" && ri === 0 && ch === "چ" ? ' data-tv-autofocus="1"' : "";
+              return `<button type="button" class="tv-search-key" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-${ri}" data-kb-char="${escapeAttr(ch)}"${autofocus}>${ch}</button>`;
+            })
+            .join("")}
+        </div>`,
+        )
+        .join("")}
+      <div class="tv-search-kb-row tv-search-kb-actions" data-tv-row="search-kb-actions">
+        <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="lang">${langLabel}</button>
+        <button type="button" class="tv-search-key is-space" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="space">فاصله</button>
+        <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="clear">پاک</button>
+        <button type="button" class="tv-search-key is-action is-icon" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="backspace" aria-label="حذف" title="حذف">${icons.back}</button>
       </div>
-      <div id="tv-search-results" class="poster-grid"></div>
     </div>
   `;
 }
 
-export function bindSearchScreen(root: ParentNode): void {
-  const input = root.querySelector<HTMLInputElement>("#tv-search-input");
-  const button = root.querySelector<HTMLButtonElement>("#tv-search-btn");
-  const results = root.querySelector<HTMLElement>("#tv-search-results");
-  if (!input || !button || !results) return;
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
-  const run = async () => {
-    const q = input.value.trim();
-    if (!q) {
-      results.innerHTML = `<div class="empty">عبارتی وارد کنید</div>`;
-      return;
+export function renderSearchScreen(): string {
+  return `
+    <div class="tv-search-page" data-tv-search-page>
+      <button
+        type="button"
+        class="tv-search-back"
+        data-tv-focusable
+        data-tv-zone="chrome"
+        data-tv-row="search-back"
+        data-search-action="back"
+      >${icons.back}<span>بازگشت</span></button>
+
+      <div class="tv-search-layout">
+        <section class="tv-search-main" aria-label="نتایج و فیلترها">
+          <div class="tv-search-filters-head">
+            <h2 class="tv-search-section-title">فیلترها</h2>
+            <button
+              type="button"
+              class="tv-search-clear-filters"
+              data-tv-focusable
+              data-tv-zone="search-filters"
+              data-tv-row="search-filters-clear"
+              data-search-action="clear-filters"
+            >پاک کردن</button>
+          </div>
+          <div class="tv-search-filter-chips" id="tv-search-filter-chips" role="toolbar" aria-label="فیلترها">
+            ${FILTER_CHIPS.map(
+              (chip) => `
+              <button
+                type="button"
+                class="tv-search-chip"
+                data-tv-focusable
+                data-tv-zone="search-filters"
+                data-tv-row="search-filters"
+                data-filter-key="${chip.key}"
+              >${chip.label}</button>`,
+            ).join("")}
+          </div>
+          <div class="tv-search-filter-panel" id="tv-search-filter-panel" hidden></div>
+          <div class="tv-search-results" id="tv-search-results">
+            <div class="tv-search-empty">
+              <div class="tv-search-empty-icon" aria-hidden="true">${icons.search}</div>
+              <p>برای جستجو تایپ کنید</p>
+            </div>
+          </div>
+        </section>
+
+        <aside class="tv-search-side" aria-label="جستجو">
+          <h1 class="tv-search-side-title">جستجو</h1>
+          <div class="tv-search-input-wrap">
+            <span class="tv-search-input-icon" aria-hidden="true">${icons.search}</span>
+            <input
+              id="tv-search-input"
+              class="tv-search-input"
+              type="text"
+              maxlength="100"
+              placeholder="جستجو فیلم و سریال..."
+              autocomplete="off"
+              spellcheck="false"
+              data-tv-focusable
+              data-tv-zone="search-kb"
+              data-tv-row="search-input"
+              data-tv-search
+            />
+          </div>
+          <div id="tv-search-keyboard-host">${renderKeyboard("fa")}</div>
+        </aside>
+      </div>
+    </div>
+  `;
+}
+
+function hasActiveFilters(filters: ActiveFilters): boolean {
+  return (
+    filters.countries.length > 0 ||
+    filters.genres.length > 0 ||
+    filters.languages.length > 0 ||
+    filters.age.length > 0 ||
+    Boolean(filters.sort) ||
+    Boolean(filters.imdb) ||
+    filters.years.length > 0
+  );
+}
+
+function matchesFilters(item: CatalogCard, filters: ActiveFilters): boolean {
+  if (filters.years.length) {
+    const year = String(item.release_year ?? "");
+    if (!year || !filters.years.includes(year)) return false;
+  }
+  if (filters.imdb) {
+    const rating = Number(item.rating ?? item.filter_rating ?? item.details?.rating ?? 0);
+    if (!Number.isFinite(rating) || rating < Number(filters.imdb)) return false;
+  }
+  if (filters.age.length) {
+    const age = String(item.age_rating ?? "").replace(/[^\d]/g, "");
+    if (!age || !filters.age.some((a) => age === String(a).replace(/[^\d]/g, ""))) return false;
+  }
+  if (filters.genres.length) {
+    const names = Array.isArray(item.genres)
+      ? item.genres.map((g) => (typeof g === "string" ? g : g?.name || "")).filter(Boolean)
+      : String(item.details?.genres || "")
+          .split(/[-،,]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+    if (!filters.genres.some((g) => names.some((n) => n.includes(g) || g.includes(n)))) {
+      return false;
     }
-    results.innerHTML = `<div class="muted">در حال جستجو...</div>`;
-    const response = await apiGet<{ items?: CatalogCard[]; movies?: CatalogCard[]; series?: CatalogCard[] }>(
-      `/search?q=${encodeURIComponent(q)}`,
-    );
-    if (!response.ok || !response.data) {
-      results.innerHTML = `<div class="error">${response.message || "خطا"}</div>`;
-      return;
-    }
-    const movies = response.data.movies || response.data.items || [];
-    const series = response.data.series || [];
-    results.innerHTML =
-      [
-        ...movies.map((item) => renderPosterCard(item, "movie")),
-        ...series.map((item) => renderPosterCard(item, "series")),
-      ].join("") || `<div class="empty">نتیجه‌ای نبود</div>`;
+  }
+  if (filters.languages.length) {
+    const audio = String(item.audio_languages || "");
+    if (!filters.languages.some((l) => audio.includes(l))) return false;
+  }
+  return true;
+}
+
+export function bindSearchScreen(root: ParentNode): void {
+  const page = root.querySelector<HTMLElement>("[data-tv-search-page]");
+  const input = root.querySelector<HTMLInputElement>("#tv-search-input");
+  const results = root.querySelector<HTMLElement>("#tv-search-results");
+  const kbHost = root.querySelector<HTMLElement>("#tv-search-keyboard-host");
+  const panel = root.querySelector<HTMLElement>("#tv-search-filter-panel");
+  const chips = root.querySelector<HTMLElement>("#tv-search-filter-chips");
+  if (!page || !input || !results || !kbHost || !panel || !chips) return;
+
+  let lang: "fa" | "en" = "fa";
+  let filters = emptyFilters();
+  let openFilter: FilterKey | null = null;
+  let filterOptions: FilterOptionsPayload | null = null;
+  let debounceTimer: number | null = null;
+  let requestSeq = 0;
+
+  const syncChipActive = () => {
+    chips.querySelectorAll<HTMLElement>("[data-filter-key]").forEach((btn) => {
+      const key = btn.getAttribute("data-filter-key") as FilterKey | null;
+      if (!key) return;
+      const active =
+        key === "sort"
+          ? Boolean(filters.sort)
+          : key === "imdb"
+            ? Boolean(filters.imdb)
+            : (filters[key] as string[]).length > 0;
+      btn.classList.toggle("is-active", active || openFilter === key);
+    });
   };
 
-  button.addEventListener("click", () => {
-    void run();
+  const renderEmpty = (message = "برای جستجو تایپ کنید") => {
+    results.innerHTML = `
+      <div class="tv-search-empty">
+        <div class="tv-search-empty-icon" aria-hidden="true">${icons.search}</div>
+        <p>${message}</p>
+      </div>`;
+  };
+
+  const renderResults = (items: Array<{ item: CatalogCard; kind: "movie" | "series" }>) => {
+    if (!items.length) {
+      renderEmpty("نتیجه‌ای یافت نشد");
+      return;
+    }
+    results.innerHTML = `<div class="tv-search-grid poster-grid">${items
+      .map(({ item, kind }, index) =>
+        renderPosterCard(item, kind, {
+          row: "search-results",
+          autofocus: index === 0,
+        }).replace('data-tv-zone="rails"', 'data-tv-zone="search-results"'),
+      )
+      .join("")}</div>`;
+    invalidateFocusCache();
+  };
+
+  const runSearch = async () => {
+    const q = input.value.trim();
+    const seq = ++requestSeq;
+
+    if (!q && !hasActiveFilters(filters)) {
+      renderEmpty();
+      return;
+    }
+
+    results.innerHTML = `<div class="tv-search-empty"><p class="muted">در حال جستجو...</p></div>`;
+
+    let collected: Array<{ item: CatalogCard; kind: "movie" | "series" }> = [];
+
+    if (q) {
+      const response = await apiGet<{
+        items?: CatalogCard[];
+        movies?: CatalogCard[];
+        series?: CatalogCard[];
+      }>(`/search?q=${encodeURIComponent(q)}&limit=24`);
+      if (seq !== requestSeq) return;
+      if (!response.ok || !response.data) {
+        results.innerHTML = `<div class="tv-search-empty error">${response.message || "خطا در جستجو"}</div>`;
+        return;
+      }
+      const movies = response.data.movies || [];
+      const series = response.data.series || [];
+      const mixed = response.data.items || [];
+      collected = [
+        ...movies.map((item) => ({ item, kind: "movie" as const })),
+        ...series.map((item) => ({ item, kind: "series" as const })),
+        ...mixed.map((item) => ({
+          item,
+          kind: (String(item.kind || item.content_type || "").includes("series")
+            ? "series"
+            : "movie") as "movie" | "series",
+        })),
+      ];
+    } else {
+      const params = new URLSearchParams();
+      params.set("per_page", "24");
+      if (filters.sort) params.set("sort", filters.sort);
+      if (filters.imdb) params.set("min_rating", filters.imdb);
+      if (filters.years[0]) params.set("year", filters.years[0]);
+      if (filters.genres[0]) params.set("genre_names", filters.genres[0]);
+      const qs = params.toString();
+      const [moviesRes, seriesRes] = await Promise.all([
+        apiGet(`/movies?${qs}`),
+        apiGet(`/series?${qs}`),
+      ]);
+      if (seq !== requestSeq) return;
+      collected = [
+        ...extractCatalogItems(moviesRes.ok ? moviesRes.data : undefined).map((item) => ({
+          item,
+          kind: "movie" as const,
+        })),
+        ...extractCatalogItems(seriesRes.ok ? seriesRes.data : undefined).map((item) => ({
+          item,
+          kind: "series" as const,
+        })),
+      ];
+    }
+
+    const filtered = collected.filter(({ item }) => matchesFilters(item, filters));
+    if (filters.sort === "title_asc") {
+      filtered.sort((a, b) =>
+        String(a.item.title || a.item.name || "").localeCompare(
+          String(b.item.title || b.item.name || ""),
+          "fa",
+        ),
+      );
+    } else if (filters.sort === "title_desc") {
+      filtered.sort((a, b) =>
+        String(b.item.title || b.item.name || "").localeCompare(
+          String(a.item.title || a.item.name || ""),
+          "fa",
+        ),
+      );
+    } else if (filters.sort === "top_rated" || filters.imdb) {
+      filtered.sort(
+        (a, b) =>
+          Number(b.item.rating ?? b.item.filter_rating ?? 0) -
+          Number(a.item.rating ?? a.item.filter_rating ?? 0),
+      );
+    }
+
+    renderResults(filtered);
+  };
+
+  const scheduleSearch = () => {
+    if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+    debounceTimer = window.setTimeout(() => {
+      debounceTimer = null;
+      void runSearch();
+    }, 280);
+  };
+
+  const setQuery = (next: string, run = true) => {
+    input.value = next.slice(0, 100);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (run) scheduleSearch();
+  };
+
+  const appendChar = (ch: string) => {
+    const mapped = lang === "fa" ? ch : fromFaDigits(ch);
+    setQuery(input.value + mapped);
+  };
+
+  const ensureFilterOptions = async () => {
+    if (filterOptions) return filterOptions;
+    const res = await apiGet<FilterOptionsPayload>("/filter-options");
+    filterOptions = res.ok && res.data ? res.data : {};
+    return filterOptions;
+  };
+
+  const optionsFor = async (key: FilterKey): Promise<Array<{ value: string; label: string }>> => {
+    const opts = await ensureFilterOptions();
+    if (key === "imdb") return IMDB_OPTIONS;
+    if (key === "sort") {
+      return (opts.sort_options || []).map((o) => ({
+        value: String(o.value || ""),
+        label: String(o.label || o.value || ""),
+      }));
+    }
+    if (key === "years") {
+      return (opts.release_years || []).slice(0, 40).map((y) => ({
+        value: String(y),
+        label: toFaDigits(String(y)),
+      }));
+    }
+    if (key === "age") {
+      return (opts.age_ratings || []).map((a) => ({
+        value: String(a),
+        label: `+${toFaDigits(String(a))}`,
+      }));
+    }
+    if (key === "genres") {
+      const list = opts.catalog_genres || opts.movie_genres || [];
+      return list.map((g) => ({ value: optLabel(g), label: optLabel(g) })).filter((g) => g.value);
+    }
+    if (key === "countries") {
+      return (opts.countries || [])
+        .map((c) => ({ value: optLabel(c), label: optLabel(c) }))
+        .filter((c) => c.value)
+        .slice(0, 80);
+    }
+    if (key === "languages") {
+      return (opts.languages || [])
+        .map((l) => ({ value: optLabel(l) || optValue(l), label: optLabel(l) || optValue(l) }))
+        .filter((l) => l.value)
+        .slice(0, 80);
+    }
+    return [];
+  };
+
+  const isSelected = (key: FilterKey, value: string): boolean => {
+    if (key === "sort") return filters.sort === value;
+    if (key === "imdb") return filters.imdb === value;
+    return (filters[key] as string[]).includes(value);
+  };
+
+  const toggleOption = (key: FilterKey, value: string) => {
+    if (key === "sort") {
+      filters.sort = filters.sort === value ? "" : value;
+    } else if (key === "imdb") {
+      filters.imdb = filters.imdb === value ? "" : value;
+    } else {
+      const list = filters[key] as string[];
+      const idx = list.indexOf(value);
+      if (idx >= 0) list.splice(idx, 1);
+      else {
+        // Single-select for years/age keeps remote UX simpler on TV.
+        if (key === "years" || key === "age") list.length = 0;
+        list.push(value);
+      }
+    }
+    syncChipActive();
+    void runSearch();
+    void openFilterPanel(key);
+  };
+
+  const openFilterPanel = async (key: FilterKey) => {
+    openFilter = key;
+    syncChipActive();
+    panel.hidden = false;
+    panel.innerHTML = `<div class="tv-search-filter-panel-inner muted">بارگذاری...</div>`;
+    const options = await optionsFor(key);
+    const title = FILTER_CHIPS.find((c) => c.key === key)?.label || "";
+    panel.innerHTML = `
+      <div class="tv-search-filter-panel-inner">
+        <div class="tv-search-filter-panel-title">${title}</div>
+        <div class="tv-search-filter-options" data-tv-row="search-filter-opts">
+          ${
+            options
+              .map(
+                (opt) => `
+            <button
+              type="button"
+              class="tv-search-filter-opt${isSelected(key, opt.value) ? " is-selected" : ""}"
+              data-tv-focusable
+              data-tv-zone="search-filters"
+              data-tv-row="search-filter-opts"
+              data-filter-opt="${escapeAttr(opt.value)}"
+              data-filter-for="${key}"
+            >${escapeAttr(opt.label)}</button>`,
+              )
+              .join("") || `<div class="muted">موردی نیست</div>`
+          }
+        </div>
+      </div>`;
+    invalidateFocusCache();
+    const first = panel.querySelector<HTMLElement>("[data-tv-focusable]");
+    if (first) focusElement(first);
+  };
+
+  const closeFilterPanel = () => {
+    openFilter = null;
+    panel.hidden = true;
+    panel.innerHTML = "";
+    syncChipActive();
+    invalidateFocusCache();
+  };
+
+  page.addEventListener("click", (event) => {
+    const target = (event.target as HTMLElement | null)?.closest?.(
+      "[data-search-action], [data-kb-char], [data-kb-action], [data-filter-key], [data-filter-opt]",
+    ) as HTMLElement | null;
+    if (!target) return;
+
+    const searchAction = target.getAttribute("data-search-action");
+    if (searchAction === "back") {
+      navigate("home");
+      return;
+    }
+    if (searchAction === "clear-filters") {
+      filters = emptyFilters();
+      closeFilterPanel();
+      syncChipActive();
+      void runSearch();
+      return;
+    }
+
+    const kbChar = target.getAttribute("data-kb-char");
+    if (kbChar != null) {
+      appendChar(kbChar);
+      return;
+    }
+
+    const kbAction = target.getAttribute("data-kb-action");
+    if (kbAction === "space") {
+      setQuery(`${input.value} `);
+      return;
+    }
+    if (kbAction === "clear") {
+      setQuery("");
+      renderEmpty();
+      return;
+    }
+    if (kbAction === "backspace") {
+      setQuery(input.value.slice(0, -1));
+      return;
+    }
+    if (kbAction === "lang") {
+      lang = lang === "fa" ? "en" : "fa";
+      kbHost.innerHTML = renderKeyboard(lang);
+      invalidateFocusCache();
+      const focusTarget =
+        kbHost.querySelector<HTMLElement>("[data-tv-autofocus]") ||
+        kbHost.querySelector<HTMLElement>("[data-tv-focusable]");
+      if (focusTarget) focusElement(focusTarget);
+      return;
+    }
+
+    const filterKey = target.getAttribute("data-filter-key") as FilterKey | null;
+    if (filterKey) {
+      if (openFilter === filterKey) closeFilterPanel();
+      else void openFilterPanel(filterKey);
+      return;
+    }
+
+    const filterOpt = target.getAttribute("data-filter-opt");
+    const filterFor = target.getAttribute("data-filter-for") as FilterKey | null;
+    if (filterOpt != null && filterFor) {
+      toggleOption(filterFor, filterOpt);
+    }
   });
+
+  input.addEventListener("input", () => scheduleSearch());
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      void run();
+      void runSearch();
     }
   });
+
+  // Remote phone text / search sync
+  const onRemoteQuery = (event: Event) => {
+    const detail = (event as CustomEvent<{ value?: string }>).detail;
+    const value = String(detail?.value ?? "");
+    setQuery(value, true);
+    void runSearch();
+  };
+  window.addEventListener("cinema-tv-search-query", onRemoteQuery);
+
+  syncChipActive();
+  void ensureFilterOptions();
+
+  // Prefer keyboard focus for remote D-pad on entry.
+  window.setTimeout(() => {
+    const auto =
+      page.querySelector<HTMLElement>("[data-tv-autofocus]") ||
+      kbHost.querySelector<HTMLElement>("[data-tv-focusable]");
+    if (auto) focusElement(auto);
+  }, 0);
 }
