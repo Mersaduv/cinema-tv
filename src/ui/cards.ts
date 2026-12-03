@@ -149,6 +149,78 @@ export function renderMoreCard(moreHref: string, row: string): string {
   `;
 }
 
+export type LatestEpisodeCard = {
+  id: number;
+  title: string | null;
+  season_number: number;
+  episode_number: number;
+  still_url: string | null;
+  series: { slug: string; title: string };
+};
+
+export function renderLandscapeEpisodeCard(
+  item: LatestEpisodeCard,
+  options?: { row?: string; autofocus?: boolean },
+): string {
+  const still = mediaUrl(item.still_url || "");
+  const label = (item.title || "").trim() || item.series.title;
+  const meta = `فصل ${item.season_number} · قسمت ${item.episode_number}`;
+  const href = `#/series-detail/${encodeURIComponent(item.series.slug)}`;
+  return `
+    <button
+      type="button"
+      class="poster-card episode-card movie-rail-slide"
+      tabindex="0"
+      data-tv-focusable
+      data-tv-zone="rails"
+      data-tv-row="${escapeAttr(options?.row || "latest-episodes")}"
+      ${options?.autofocus ? 'data-tv-autofocus="1"' : ""}
+      data-nav="${href}"
+      title="${escapeAttr(label)}"
+    >
+      <div class="episode-thumb"${still ? ` style="background-image:url('${cssUrl(still)}')"` : ""}>
+        ${
+          still
+            ? `<img class="poster-thumb-img" src="${escapeAttr(still)}" alt="" loading="lazy" decoding="async" draggable="false" />`
+            : ""
+        }
+        <span class="episode-play" aria-hidden="true">▶</span>
+      </div>
+      <div class="poster-title movie-poster-title">
+        <span class="movie-poster-title-text">${escapeHtml(label)}</span>
+        <span class="episode-meta">${escapeHtml(meta)} · ${escapeHtml(item.series.title)}</span>
+      </div>
+    </button>
+  `;
+}
+
+export function renderEpisodeRail(
+  title: string,
+  items: LatestEpisodeCard[],
+  rowId = "latest-episodes",
+  autofocusFirst = false,
+): string {
+  if (!items.length) return "";
+  const cards = items
+    .map((item, index) =>
+      renderLandscapeEpisodeCard(item, {
+        row: rowId,
+        autofocus: autofocusFirst && index === 0,
+      }),
+    )
+    .join("");
+  return `
+    <section class="rail" data-rail="${escapeAttr(rowId)}">
+      <div class="rail-head">
+        <h2 class="rail-title">${escapeHtml(title)}</h2>
+      </div>
+      <div class="rail-track movie-rail-track rail-track-fit is-landscape">
+        ${cards}
+      </div>
+    </section>
+  `;
+}
+
 export function renderRail(
   title: string,
   cardsHtml: string,

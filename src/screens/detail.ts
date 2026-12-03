@@ -234,38 +234,88 @@ function actionBtn(
   `;
 }
 
-function openOverlay(host: HTMLElement, title: string, bodyHtml: string): void {
-  const existing = host.querySelector(".detail-overlay");
-  existing?.remove();
+function toFaDigits(value: string | number): string {
+  return String(value).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)] ?? d);
+}
 
-  const overlay = document.createElement("div");
-  overlay.className = "detail-overlay modal-overlay";
-  overlay.innerHTML = `
-    <div class="modal-card detail-sheet" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <strong>${esc(title)}</strong>
-      </div>
-      <div class="modal-body detail-sheet-body">${bodyHtml}</div>
-      <div class="modal-actions">
-        <button type="button" class="btn" data-tv-focusable data-tv-zone="modal" data-tv-row="modal-actions" data-action="close-detail-sheet">بستن</button>
-      </div>
-    </div>
-  `;
-  host.appendChild(overlay);
-  invalidateFocusCache();
-  focusFirst(overlay);
+function formatRelativeTimeFa(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return "نامشخص";
+  const diffMs = Date.now() - date.getTime();
+  const diffMinutes = Math.floor(diffMs / 60_000);
+  const diffHours = Math.floor(diffMinutes / 60);
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffMinutes < 1) return "همین الان";
+  if (diffMinutes < 60) return `${toFaDigits(diffMinutes)} دقیقه پیش`;
+  if (diffHours < 24) return `${toFaDigits(diffHours)} ساعت پیش`;
+  if (diffDays < 30) return `${toFaDigits(diffDays)} روز پیش`;
+  return date.toLocaleDateString("fa-IR");
+}
 
-  overlay.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement | null;
-    const action = target?.closest<HTMLElement>("[data-action]")?.getAttribute("data-action");
-    if (action === "close-detail-sheet" || target === overlay) {
-      overlay.remove();
-      invalidateFocusCache();
-      const play = document.querySelector<HTMLElement>('[data-detail-action="play"]');
-      if (play) focusElement(play);
-      else focusFirst(document);
-    }
-  });
+type ReviewItem = {
+  id: number;
+  body: string;
+  rating: number;
+  created_at: string;
+  userName: string;
+};
+
+function extractReviews(payload: unknown): ReviewItem[] {
+  if (!payload || typeof payload !== "object") return [];
+  const root = payload as Record<string, unknown>;
+  const list = Array.isArray(root.reviews)
+    ? root.reviews
+    : Array.isArray((root.data as Record<string, unknown> | undefined)?.reviews)
+      ? ((root.data as Record<string, unknown>).reviews as unknown[])
+      : [];
+  return list
+    .map((row) => {
+      const item = (row || {}) as Record<string, unknown>;
+      const user = (item.user || item.viewer || {}) as Record<string, unknown>;
+      const body = String(item.body || "").trim();
+      if (!body) return null;
+      return {
+        id: Number(item.id) || 0,
+        body,
+        rating: Number(item.rating) || 0,
+        created_at: String(item.created_at || ""),
+        userName: String(user.name || "کاربر").trim() || "کاربر",
+      };
+    })
+    .filter((item): item is ReviewItem => Boolean(item));
+}
+
+function renderCommentsListHtml(reviews: ReviewItem[]): string {
+  if (!reviews.length) {
+    return `<div class="tv-comments-empty">هنوز دیدگاهی ثبت نشده است.</div>`;
+  }
+  return reviews
+    .map((review) => {
+      const initial = esc(review.userName.slice(0, 1) || "؟");
+      return `
+        <article class="tv-comment-card" role="listitem">
+          <div class="tv-comment-head">
+            <div class="tv-comment-user">
+              <div class="tv-comment-avatar" aria-hidden="true">${initial}</div>
+              <div class="tv-comment-user-meta">
+                <div class="tv-comment-name">${esc(review.userName)}</div>
+                <div class="tv-comment-time">${esc(formatRelativeTimeFa(review.created_at))}</div>
+              </div>
+            </div>
+            ${
+              review.rating > 0
+                ? `<div class="tv-comment-rating" aria-label="امتیاز ${toFaDigits(review.rating)} از ۱۰"><span>${toFaDigits(review.rating)}</span><small>/۱۰</small></div>`
+                : ""
+            }
+          </div>
+          <p class="tv-comment-body">${esc(review.body)}</p>
+          <div class="tv-comment-actions" aria-hidden="true">
+            <span class="tv-comment-chip">${icons.like}<span>${toFaDigits(0)}</span></span>
+            <span class="tv-comment-chip">${icons.dislike}<span>${toFaDigits(0)}</span></span>
+          </div>
+        </article>`;
+    })
+    .join("");
 }
 
 async function launchPlayer(
@@ -531,18 +581,38 @@ export async function renderDetailScreen(
       </div>
 
       <div class="detail-seasons-view" data-detail-panel="seasons" hidden></div>
+
+      <div class="detail-comments-view" data-detail-panel="comments" hidden>
+        <div class="tv-comments-toolbar">
+          <h1 class="tv-comments-title">دیدگاه ها | ${esc(title)}</h1>
+          <button
+            type="button"
+            class="detail-back"
+            data-tv-focusable
+            data-tv-zone="detail-back"
+            data-tv-row="detail-back"
+            data-tv-autofocus="1"
+            data-detail-action="comments-back"
+          >${icons.back}<span>بازگشت</span></button>
+        </div>
+        <div class="tv-comments-list" data-comments-list role="list">
+          <div class="tv-comments-empty muted">در حال بارگذاری دیدگاه‌ها…</div>
+        </div>
+      </div>
     </div>
   `;
 }
 
-function setDetailView(page: HTMLElement, view: "main" | "info" | "seasons"): void {
+function setDetailView(page: HTMLElement, view: "main" | "info" | "seasons" | "comments"): void {
   page.setAttribute("data-detail-view", view);
   const main = page.querySelector<HTMLElement>('[data-detail-panel="main"]');
   const info = page.querySelector<HTMLElement>('[data-detail-panel="info"]');
   const seasonsPanel = page.querySelector<HTMLElement>('[data-detail-panel="seasons"]');
+  const commentsPanel = page.querySelector<HTMLElement>('[data-detail-panel="comments"]');
   if (main) main.hidden = view !== "main";
   if (info) info.hidden = view !== "info";
   if (seasonsPanel) seasonsPanel.hidden = view !== "seasons";
+  if (commentsPanel) commentsPanel.hidden = view !== "comments";
   invalidateFocusCache();
   const tvMain = page.closest<HTMLElement>(".tv-main");
   if (tvMain) tvMain.scrollTop = 0;
@@ -569,6 +639,12 @@ function setDetailView(page: HTMLElement, view: "main" | "info" | "seasons"): vo
     // Land on first episode so remote OK plays immediately; tabs stay one Up away.
     if (firstEp) focusElement(firstEp);
     else if (firstTab) focusElement(firstTab);
+    else focusFirst(page);
+    return;
+  }
+  if (view === "comments") {
+    const back = commentsPanel?.querySelector<HTMLElement>('[data-detail-action="comments-back"]');
+    if (back) focusElement(back);
     else focusFirst(page);
     return;
   }
@@ -832,7 +908,7 @@ export function bindDetailScreen(root: HTMLElement): void {
         navigate(kind === "movie" ? "movies" : "series");
         return;
       }
-      if (action === "info-back" || action === "seasons-back") {
+      if (action === "info-back" || action === "seasons-back" || action === "comments-back") {
         setDetailView(page, "main");
         return;
       }
@@ -870,11 +946,25 @@ export function bindDetailScreen(root: HTMLElement): void {
         return;
       }
       if (action === "comments") {
-        openOverlay(
-          modalHost,
-          "دیدگاه‌ها",
-          `<p class="muted">بخش دیدگاه‌ها به‌زودی در نسخه TV فعال می‌شود. فعلاً می‌توانید از سایت اصلی نظر بگذارید.</p>`,
-        );
+        const listHost = page.querySelector<HTMLElement>("[data-comments-list]");
+        setDetailView(page, "comments");
+        if (listHost) {
+          listHost.innerHTML = `<div class="tv-comments-empty muted">در حال بارگذاری دیدگاه‌ها…</div>`;
+          void (async () => {
+            const path =
+              kind === "series"
+                ? `/series/${encodeURIComponent(slug)}/reviews?page=1&sort=newest`
+                : `/movies/${encodeURIComponent(slug)}/reviews?page=1&sort=newest`;
+            const result = await apiGet(path);
+            if (!listHost.isConnected) return;
+            if (!result.ok) {
+              listHost.innerHTML = `<div class="tv-comments-empty error">${esc(result.message || "خطا در دریافت دیدگاه‌ها")}</div>`;
+              return;
+            }
+            listHost.innerHTML = renderCommentsListHtml(extractReviews(result.data));
+            invalidateFocusCache();
+          })();
+        }
         return;
       }
       if (action === "seasons") {

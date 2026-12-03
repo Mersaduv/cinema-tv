@@ -1253,6 +1253,23 @@ a { color: var(--accent-soft); }
 
 .detail-action-icon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail-action-icon svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+/* Category-only vertical pager — keep clear of sidebar/content */
+.catalog-page[data-category-list] .catalog-pager {
+  display: flex;
+}
+
+.catalog-rails-page .catalog-pager {
+  display: none !important;
 }
 
 .detail-action.is-focused,
@@ -1337,8 +1354,170 @@ a { color: var(--accent-soft); }
 
 .detail-info-view[hidden],
 .detail-main-view[hidden],
-.detail-seasons-view[hidden] {
+.detail-seasons-view[hidden],
+.detail-comments-view[hidden] {
   display: none !important;
+}
+
+/* —— Comments panel (simple TV list, cinema-front ReviewCard cues) —— */
+.detail-comments-view {
+  position: relative;
+  min-height: calc(100vh - 40px);
+  padding: calc(28px * var(--tv-ui-scale)) calc(36px * var(--tv-ui-scale)) calc(48px * var(--tv-ui-scale));
+  background: #05070b;
+  color: #fff;
+  direction: rtl;
+}
+
+.tv-comments-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: calc(22px * var(--tv-ui-scale));
+}
+
+.tv-comments-title {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 34px);
+  font-weight: 900;
+  color: #fff;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-comments-view .detail-back {
+  position: static;
+  flex: 0 0 auto;
+}
+
+.tv-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 920px;
+  margin-inline-start: auto;
+  margin-inline-end: 0;
+}
+
+.tv-comments-empty {
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 36px 20px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 600;
+}
+
+.tv-comments-empty.error {
+  color: var(--bad);
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+.tv-comment-card {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 18px 18px 14px;
+}
+
+.tv-comment-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tv-comment-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tv-comment-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #fff;
+  flex: 0 0 auto;
+}
+
+.tv-comment-user-meta {
+  min-width: 0;
+}
+
+.tv-comment-name {
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.35;
+}
+
+.tv-comment-time {
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.tv-comment-rating {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 197, 24, 0.3);
+  background: rgba(245, 197, 24, 0.1);
+  color: var(--accent-soft);
+  padding: 6px 12px;
+  font-weight: 900;
+  font-size: 14px;
+}
+
+.tv-comment-rating small {
+  font-size: 10px;
+  opacity: 0.7;
+  font-weight: 700;
+}
+
+.tv-comment-body {
+  margin: 14px 0 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.tv-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tv-comment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.2);
+  color: rgba(255, 255, 255, 0.72);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tv-comment-chip svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* —— Seasons / episodes panel (matches tv.movie.af seasons UI) —— */
@@ -2464,10 +2643,9 @@ a { color: var(--accent-soft); }
   background: rgba(255, 255, 255, 0.1);
 }
 
-/* Keep grid clear of fixed pager on the left */
-.catalog-page .poster-grid,
-.catalog-page .catalog-poster-grid,
-.catalog-rails-page {
+/* Keep category grid clear of fixed up/down pager on the left */
+.catalog-page[data-category-list] .poster-grid,
+.catalog-page[data-category-list] .catalog-poster-grid {
   padding-left: 72px;
 }
 
@@ -2597,6 +2775,58 @@ a { color: var(--accent-soft); }
   background: linear-gradient(90deg, #161b24, #1e2533, #161b24);
   background-size: 200% 100%;
   animation: skeleton-shine 1.2s linear infinite;
+}
+
+.rail-track.is-landscape {
+  gap: calc(16px * var(--tv-ui-scale));
+}
+
+.episode-card {
+  width: min(340px, 42cqw) !important;
+  min-width: min(220px, 36cqw) !important;
+  max-width: 340px !important;
+  flex: 0 0 auto !important;
+}
+
+.episode-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: calc(14px * var(--tv-ui-scale));
+  background: #12161f center/cover no-repeat;
+  overflow: hidden;
+  border: 3px solid transparent;
+  box-sizing: border-box;
+}
+
+.episode-card.is-focused .episode-thumb,
+.episode-card:focus-visible .episode-thumb {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus);
+}
+
+.episode-play {
+  position: absolute;
+  inset: auto 12px 12px auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+
+.episode-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @keyframes skeleton-shine {

@@ -3,7 +3,8 @@ export const icons = {
   home: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3.2 3.5 10.2V21h5.5v-6.2h6V21H20.5V10.2L12 3.2Z"/></svg>`,
   /** Play triangle — movie / watch affordance in the TV sidebar */
   movies: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 5.2v13.6L19.2 12 8 5.2Z"/></svg>`,
-  series: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4.5h16A2.5 2.5 0 0 1 22.5 7v8A2.5 2.5 0 0 1 20 17.5h-5.2l1.3 2.3h-8.2l1.3-2.3H4A2.5 2.5 0 0 1 1.5 15V7A2.5 2.5 0 0 1 4 4.5ZM4 7v8h16V7H4Zm3.2 1.8h9.6v4.6H7.2V8.8Z"/></svg>`,
+  /** Lucide Playlist — series in the TV sidebar */
+  series: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="m19 10-5 3 5 3z"/></svg>`,
   collections: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 5h7v7H4V5Zm9 0h7v7h-7V5ZM4 14h7v7H4v-7Zm9 0h7v7h-7v-7Z"/></svg>`,
   history: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 1-7.3 4.7l1.8.7A6.2 6.2 0 1 0 12 5.8V9l4-4-4-4v3Zm-.9 4.2h1.8v4.1l3.2 1.9-.9 1.5-4.1-2.4V8.2Z"/></svg>`,
   search: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm7.2 9.1 3.1 3.1-1.4 1.4-3.1-3.1 1.4-1.4Z"/></svg>`,
@@ -19,7 +20,8 @@ export const icons = {
   volume: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 9h3.2L11 6.2v11.6L7.2 15H4V9Zm9.2 1.1a3 3 0 0 1 0 3.8l-1.3-1.3a1.2 1.2 0 0 0 0-1.2l1.3-1.3Zm2.1-2.2a6 6 0 0 1 0 8.2l-1.4-1.4a4 4 0 0 0 0-5.4l1.4-1.4Z"/></svg>`,
   volumeOff: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 9h3.2L11 6.2v11.6L7.2 15H4V9Zm15.1-3.2 1.4 1.4-3.3 3.3 3.3 3.3-1.4 1.4-3.3-3.3-3.3 3.3-1.4-1.4 3.3-3.3-3.3-3.3 1.4-1.4 3.3 3.3 3.3-3.3Z"/></svg>`,
   trailer: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 6h3l1.2-2h7.6L17 6h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm8 2.2A4.3 4.3 0 1 0 16.3 12.5 4.3 4.3 0 0 0 12 8.2Zm0 2a2.3 2.3 0 1 1-2.3 2.3A2.3 2.3 0 0 1 12 10.2Z"/></svg>`,
-  info: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3.5A8.5 8.5 0 1 1 3.5 12 8.5 8.5 0 0 1 12 3.5Zm0 3.2a1.1 1.1 0 1 0 1.1 1.1A1.1 1.1 0 0 0 12 6.7Zm-1.3 3.6h2.6v7.2h-2.6Z"/></svg>`,
+  /** Lucide Info — جزئیات «اطلاعات بیشتر» */
+  info: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`,
   comments: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.2 3.2c-.7.5-1.8 0-1.8-.9V6a1 1 0 0 1 1-1Zm3 4v2h10V9H7Zm0 4v2h7v-2H7Z"/></svg>`,
   seasons: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M5 4h14v3H5V4Zm0 5h14v3H5V9Zm0 5h14v3H5v-3Zm0 5h10v2H5v-2Z"/></svg>`,
   like: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M14.2 4.2 15 8h4.4a1.6 1.6 0 0 1 1.6 1.9l-1.5 8A2 2 0 0 1 17.5 20H10V9.2L14.2 4.2ZM8 9v11H4.8A1.8 1.8 0 0 1 3 18.2V10.8A1.8 1.8 0 0 1 4.8 9H8Z"/></svg>`,

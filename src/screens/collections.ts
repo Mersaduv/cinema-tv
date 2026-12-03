@@ -62,7 +62,7 @@ export async function renderCollectionsScreen(): Promise<string> {
                   data-tv-zone="rails"
                   data-tv-row="collections-${Math.floor(index / 4)}"
                   ${index === 0 ? 'data-tv-autofocus="1"' : ""}
-                  data-nav="#/home/category/collection-${esc(slug)}?title=${encodeURIComponent(title)}&kind=movie&catalog=movies&sort=popular"
+                  data-nav="#/home/category/collection-${encodeURIComponent(slug)}?title=${encodeURIComponent(title)}&kind=movie&catalog=movies"
                   title="${esc(title)}"
                 >
                   <div class="poster-thumb" style="${poster ? `background-image:url('${cssUrl(poster)}')` : ""}"></div>

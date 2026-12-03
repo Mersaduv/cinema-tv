@@ -4,13 +4,12 @@ import {
   HOME_RAIL_DEFS,
   poolItems,
   type HomeCriticalPayload,
-  type RailDef,
 } from "../lib/homeRails";
 import { cardMeta } from "../ui/cards";
 import { emptyHeroHtml, renderHeroFromMeta } from "../ui/hero";
-import { bindProgressiveRails } from "../ui/progressiveRails";
+import { bindProgressiveRails, type ProgressiveRailsController } from "../ui/progressiveRails";
 
-let unbindRails: (() => void) | null = null;
+let railsController: ProgressiveRailsController | null = null;
 let lastCritical: HomeCriticalPayload | null = null;
 
 export async function renderHomeScreen(): Promise<string> {
@@ -61,17 +60,19 @@ export async function renderHomeScreen(): Promise<string> {
 }
 
 export function bindHomeScreen(root: HTMLElement): void {
-  unbindRails?.();
-  unbindRails = null;
+  railsController?.destroy();
+  railsController = null;
 
   const page = root.querySelector<HTMLElement>("[data-home-page]");
   if (!page) return;
 
   const critical = lastCritical || {};
 
-  void (async () => {
-    const genreDefs = await fetchGenreRails("home");
-    const defs: RailDef[] = [...HOME_RAIL_DEFS, ...genreDefs];
-    unbindRails = bindProgressiveRails(root, defs, critical);
-  })();
+  // Start core rails immediately (critical + deferred defs) — don't wait for genres.
+  railsController = bindProgressiveRails(root, [...HOME_RAIL_DEFS], critical);
+
+  // Append genre rails when filter-options resolves (cinema-front LazyRail pattern).
+  void fetchGenreRails("home").then((genres) => {
+    railsController?.appendDefs(genres);
+  });
 }

@@ -1,6 +1,12 @@
 import { apiGet } from "./api";
 import { categoryMoreHref } from "./categoryHref";
-import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
+import {
+  renderEpisodeRail,
+  renderPosterCard,
+  renderRail,
+  type CatalogCard,
+  type LatestEpisodeCard,
+} from "../ui/cards";
 
 /** Poster cards per rail; 9th slot is «مشاهده بیشتر». */
 export const RAIL_ITEM_LIMIT = 8;
@@ -14,6 +20,35 @@ export function extractCatalogItems(payload: unknown): CatalogCard[] {
   if (Array.isArray(root.series)) return root.series as CatalogCard[];
   if (Array.isArray(root.data)) return root.data as CatalogCard[];
   return [];
+}
+
+export function extractLatestEpisodes(payload: unknown): LatestEpisodeCard[] {
+  if (!payload || typeof payload !== "object") return [];
+  const root = payload as Record<string, unknown>;
+  const items = Array.isArray(root.items)
+    ? root.items
+    : Array.isArray((root.data as Record<string, unknown> | undefined)?.items)
+      ? ((root.data as Record<string, unknown>).items as unknown[])
+      : [];
+  return items
+    .map((row) => {
+      const item = (row || {}) as Record<string, unknown>;
+      const series = (item.series || {}) as Record<string, unknown>;
+      const slug = String(series.slug || "").trim();
+      if (!slug) return null;
+      return {
+        id: Number(item.id) || 0,
+        title: item.title == null ? null : String(item.title),
+        season_number: Number(item.season_number) || 1,
+        episode_number: Number(item.episode_number) || 1,
+        still_url: (item.still_url as string | null) || null,
+        series: {
+          slug,
+          title: String(series.title || "سریال"),
+        },
+      } satisfies LatestEpisodeCard;
+    })
+    .filter((item): item is LatestEpisodeCard => Boolean(item));
 }
 
 export type RailKind = "movie" | "series" | "mixed";
@@ -31,6 +66,8 @@ export type RailDef = {
   moreHref?: string;
   /** only for movies/series pages */
   page?: "home" | "movies" | "series";
+  /** landscape episode cards instead of posters */
+  variant?: "poster" | "episode";
 };
 
 type Pool = { items?: CatalogCard[] };
@@ -39,17 +76,20 @@ export type HomeCriticalPayload = Record<string, Pool | undefined>;
 type FilterGenre = { id?: number | string; name?: string; slug?: string };
 type FilterOptions = { genres?: FilterGenre[] };
 
-/** Mirrors cinema-front app/page.tsx + HomeDeferredRails order (above-fold first). */
+/**
+ * Home rails — mirrors cinema-front app/page.tsx + HomeDeferredRails order.
+ * Featured pools stay in the hero only (not separate rails).
+ */
 export const HOME_RAIL_DEFS: RailDef[] = [
   {
     id: "site-fresh",
-    title: "تازه‌های سینما",
+    title: "جدیدترین آپلود های Cinema",
     kind: "mixed",
     mode: "critical",
     criticalKeys: ["site_fresh_movies", "site_fresh_series"],
     moreHref: categoryMoreHref({
       id: "site-fresh",
-      title: "تازه‌های سینما",
+      title: "جدیدترین آپلود های Cinema",
       kind: "mixed",
       sort: "created",
     }),
@@ -60,7 +100,12 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "جدید و محبوب",
     kind: "mixed",
     mode: "critical",
-    criticalKeys: ["trending_movies", "trending_series", "trending_fallback_movies", "trending_fallback_series"],
+    criticalKeys: [
+      "trending_movies",
+      "trending_series",
+      "trending_fallback_movies",
+      "trending_fallback_series",
+    ],
     moreHref: categoryMoreHref({
       id: "trending-mixed",
       title: "جدید و محبوب",
@@ -85,36 +130,6 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     page: "home",
   },
   {
-    id: "featured-movies",
-    title: "محتوای ویژه — فیلم",
-    kind: "movie",
-    mode: "critical",
-    criticalKeys: ["editorial_featured_movies"],
-    moreHref: categoryMoreHref({
-      id: "featured-movies",
-      title: "محتوای ویژه — فیلم",
-      kind: "movie",
-      sort: "featured",
-      catalog: "movies",
-    }),
-    page: "home",
-  },
-  {
-    id: "featured-series",
-    title: "محتوای ویژه — سریال",
-    kind: "series",
-    mode: "critical",
-    criticalKeys: ["editorial_featured_series"],
-    moreHref: categoryMoreHref({
-      id: "featured-series",
-      title: "محتوای ویژه — سریال",
-      kind: "series",
-      sort: "featured",
-      catalog: "series",
-    }),
-    page: "home",
-  },
-  {
     id: "popular-series",
     title: "محبوب‌ترین سریال‌ها",
     kind: "series",
@@ -127,6 +142,15 @@ export const HOME_RAIL_DEFS: RailDef[] = [
       sort: "popular",
       catalog: "series",
     }),
+    page: "home",
+  },
+  {
+    id: "latest-episodes",
+    title: "آخرین قسمت ها در سینما",
+    kind: "series",
+    mode: "api",
+    apiPath: "__latest_episodes__",
+    variant: "episode",
     page: "home",
   },
   {
@@ -181,19 +205,19 @@ export const HOME_RAIL_DEFS: RailDef[] = [
     title: "انیمیشن و کارتون",
     kind: "mixed",
     mode: "api",
-    apiPath: "/movies?per_page=8&sort=created&carousel=1&genre_slugs=animation",
+    apiPath: "__animation_merged__",
     moreHref: categoryMoreHref({
       id: "animation",
       title: "انیمیشن و کارتون",
       kind: "mixed",
-      sort: "created",
+      sort: "release_year_desc",
       genreSlugs: "animation",
     }),
     page: "home",
   },
 ];
 
-/** Genre rails — same slugs/titles as cinema-front HOME_GENRE_RAIL_DEFINITIONS (subset loaded dynamically). */
+/** Same order/slugs as cinema-front HOME_GENRE_RAIL_DEFINITIONS. */
 export const HOME_GENRE_DEFS: Array<{ slug: string; title: string; kind: RailKind }> = [
   { slug: "short", title: "سریال کوتاه", kind: "series" },
   { slug: "reality", title: "رئالیتی شو", kind: "series" },
@@ -203,6 +227,7 @@ export const HOME_GENRE_DEFS: Array<{ slug: string; title: string; kind: RailKin
   { slug: "fantasy", title: "فانتزی", kind: "mixed" },
   { slug: "drama", title: "درام", kind: "mixed" },
   { slug: "science-fiction", title: "علمی تخیلی", kind: "mixed" },
+  { slug: "sci-fi-fantasy", title: "علمی تخیلی و فانتزی", kind: "series" },
   { slug: "mystery", title: "معمایی", kind: "mixed" },
   { slug: "romance", title: "عاشقانه", kind: "mixed" },
   { slug: "adventure", title: "ماجراجویی", kind: "mixed" },
@@ -212,10 +237,33 @@ export const HOME_GENRE_DEFS: Array<{ slug: string; title: string; kind: RailKin
   { slug: "documentary", title: "مستند", kind: "mixed" },
   { slug: "crime", title: "جنایی", kind: "mixed" },
   { slug: "family", title: "خانوادگی", kind: "mixed" },
+  { slug: "anime-animation", title: "انیمه و انیمیشن", kind: "mixed" },
+  { slug: "western", title: "وسترن", kind: "mixed" },
+  { slug: "music", title: "موزیک", kind: "mixed" },
+  { slug: "biography", title: "زندگی‌نامه", kind: "mixed" },
+  { slug: "war-politics", title: "جنگ و سیاست", kind: "series" },
   { slug: "animation", title: "انیمیشن", kind: "mixed" },
+  { slug: "noir-mystery", title: "رازآلود", kind: "mixed" },
+  { slug: "tv-movie", title: "فیلم تلویزیونی", kind: "movie" },
 ];
 
+/** Movies page rails — TV rail UX + front «جدیدترین‌ها» first. */
 export const MOVIES_PAGE_RAILS: RailDef[] = [
+  {
+    id: "m-latest",
+    title: "جدیدترین‌ها",
+    kind: "movie",
+    mode: "api",
+    apiPath: "/movies?per_page=8&sort=release_year_desc&carousel=1",
+    moreHref: categoryMoreHref({
+      id: "latest-movies",
+      title: "جدیدترین‌ها",
+      kind: "movie",
+      sort: "release_year_desc",
+      catalog: "movies",
+    }),
+    page: "movies",
+  },
   {
     id: "m-featured",
     title: "محتوای ویژه — فیلم",
@@ -238,7 +286,7 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
     mode: "api",
     apiPath: "/movies?per_page=8&sort=created&carousel=1",
     moreHref: categoryMoreHref({
-      id: "latest-movies",
+      id: "created-movies",
       title: "تازه‌های سینما — فیلم",
       kind: "movie",
       sort: "created",
@@ -294,7 +342,23 @@ export const MOVIES_PAGE_RAILS: RailDef[] = [
   },
 ];
 
+/** Series page rails — TV rail UX + front «جدیدترین‌ها» first. */
 export const SERIES_PAGE_RAILS: RailDef[] = [
+  {
+    id: "s-latest",
+    title: "جدیدترین‌ها",
+    kind: "series",
+    mode: "api",
+    apiPath: "/series?per_page=8&sort=release_year_desc&carousel=1",
+    moreHref: categoryMoreHref({
+      id: "latest-series-year",
+      title: "جدیدترین‌ها",
+      kind: "series",
+      sort: "release_year_desc",
+      catalog: "series",
+    }),
+    page: "series",
+  },
   {
     id: "s-featured",
     title: "محتوای ویژه — سریال",
@@ -433,7 +497,10 @@ export function renderRailFromItems(
   );
 }
 
-export async function fetchRailItems(def: RailDef, critical?: HomeCriticalPayload): Promise<CatalogCard[]> {
+export async function fetchRailItems(
+  def: RailDef,
+  critical?: HomeCriticalPayload,
+): Promise<CatalogCard[]> {
   if (def.mode === "critical") {
     return poolItems(critical, def.criticalKeys || []).slice(0, RAIL_ITEM_LIMIT);
   }
@@ -441,9 +508,46 @@ export async function fetchRailItems(def: RailDef, critical?: HomeCriticalPayloa
   if (def.apiPath.startsWith("__mixed_genre__:")) {
     return fetchMaybeMixed(def.apiPath);
   }
+  if (def.apiPath === "__animation_merged__") {
+    return fetchAnimationMerged();
+  }
+  if (def.apiPath === "__latest_episodes__") {
+    return [];
+  }
   const result = await apiGet(def.apiPath);
   if (!result.ok) return [];
   return extractCatalogItems(result.data).slice(0, RAIL_ITEM_LIMIT);
+}
+
+export async function fetchLatestEpisodeItems(): Promise<LatestEpisodeCard[]> {
+  const result = await apiGet("/home/latest-episodes?limit=12");
+  if (!result.ok) return [];
+  return extractLatestEpisodes(result.data).slice(0, 12);
+}
+
+export async function buildRailHtml(
+  def: RailDef,
+  critical?: HomeCriticalPayload,
+  autofocusFirst = false,
+): Promise<string> {
+  if (def.variant === "episode" || def.apiPath === "__latest_episodes__") {
+    const episodes = await fetchLatestEpisodeItems();
+    return renderEpisodeRail(def.title, episodes, def.id, autofocusFirst);
+  }
+  const items = await fetchRailItems(def, critical);
+  return renderRailFromItems(def, items, autofocusFirst);
+}
+
+async function fetchAnimationMerged(): Promise<CatalogCard[]> {
+  const qs = "per_page=8&sort=release_year_desc&carousel=1&genre_slugs=animation,cartoon,anime";
+  const [movies, series] = await Promise.all([
+    apiGet(`/movies?${qs}`),
+    apiGet(`/series?${qs}`),
+  ]);
+  return dedupe([
+    ...extractCatalogItems(movies.ok ? movies.data : undefined),
+    ...extractCatalogItems(series.ok ? series.data : undefined),
+  ]).slice(0, RAIL_ITEM_LIMIT);
 }
 
 export async function fetchGenreRails(
@@ -466,11 +570,6 @@ export async function fetchGenreRails(
     if (!match?.id) continue;
     const id = encodeURIComponent(String(match.id));
     const kind = page === "movies" ? "movie" : page === "series" ? "series" : g.kind;
-    const base =
-      kind === "series"
-        ? `/series?per_page=8&sort=popular&carousel=1&genre_ids=${id}`
-        : `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`;
-
     const railKind = kind === "mixed" ? "mixed" : kind;
     defs.push({
       id: `genre-${g.slug}-${page}`,
@@ -479,8 +578,10 @@ export async function fetchGenreRails(
       mode: "api",
       apiPath:
         kind === "mixed"
-          ? `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`
-          : base,
+          ? `__mixed_genre__:${id}`
+          : kind === "series"
+            ? `/series?per_page=8&sort=popular&carousel=1&genre_ids=${id}`
+            : `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`,
       moreHref: categoryMoreHref({
         id: `genre-${match.id}`,
         title: g.title,
@@ -491,11 +592,6 @@ export async function fetchGenreRails(
       }),
       page,
     });
-
-    // For mixed home genres, also pull series and merge at fetch time via special path marker
-    if (page === "home" && g.kind === "mixed") {
-      defs[defs.length - 1]!.apiPath = `__mixed_genre__:${id}`;
-    }
   }
   return defs;
 }

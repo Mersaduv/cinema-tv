@@ -5,7 +5,6 @@ import {
   fetchGenreRails,
   MOVIES_PAGE_RAILS,
   SERIES_PAGE_RAILS,
-  type RailDef,
 } from "../lib/homeRails";
 import { navigate, type RouteState } from "../lib/router";
 import { cardMeta, renderPosterCard, type CatalogCard } from "../ui/cards";
@@ -136,13 +135,43 @@ function buildQuery(params: Record<string, string | undefined>): string {
   return q.toString();
 }
 
+function parseCollectionSlug(categoryId: string): string | undefined {
+  const m = categoryId.match(/^collection-(.+)$/i);
+  return m?.[1] ? decodeURIComponent(m[1]) : undefined;
+}
+
 async function fetchCategoryItems(route: RouteState): Promise<{
   title: string;
   kind: "movie" | "series" | "mixed";
   items: CatalogCard[];
   error?: string;
+  backHref?: string;
 }> {
   const categoryId = route.categoryId || "";
+  const collectionSlug = parseCollectionSlug(categoryId);
+  if (collectionSlug) {
+    const result = await apiGet<{
+      collection?: { name?: string; movies?: CatalogCard[] };
+    }>(`/collections/${encodeURIComponent(collectionSlug)}`);
+    if (!result.ok) {
+      return {
+        title: route.title || "کالکشن",
+        kind: "movie",
+        items: [],
+        error: result.message || "کالکشن یافت نشد",
+        backHref: "#/collections",
+      };
+    }
+    const collection = result.data?.collection;
+    const movies = Array.isArray(collection?.movies) ? collection.movies : [];
+    return {
+      title: route.title || collection?.name || "کالکشن",
+      kind: "movie",
+      items: movies,
+      backHref: "#/collections",
+    };
+  }
+
   const preset = CATEGORIES[categoryId];
   const genreFromId = parseGenreIdFromCategory(categoryId);
   const genreIds = route.genreIds || genreFromId;
@@ -240,11 +269,6 @@ export async function renderCatalogScreen(
         >${icons.back}<span>بازگشت</span></button>
       </div>
 
-      <div class="catalog-pager" aria-label="صفحه‌بندی عمودی">
-        <button type="button" class="catalog-pager-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="catalog-pager" data-catalog-scroll="up" title="بالا">${icons.chevronUp}</button>
-        <button type="button" class="catalog-pager-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="catalog-pager" data-catalog-scroll="down" title="پایین">${icons.pageDown}</button>
-      </div>
-
       <div id="tv-hero-host" class="home-hero-sticky">${hero}</div>
       <div class="home-rails-viewport" data-rails-viewport>
         <div id="rails-host" class="rails-host"></div>
@@ -262,9 +286,10 @@ export async function renderCategoryScreen(route: RouteState): Promise<string> {
   }
 
   const result = await fetchCategoryItems(route);
+  const backHref = result.backHref || "#/home";
   if (result.error && !result.items.length) {
     return `<div class="state-box"><h1>${escapeHtml(result.title)}</h1><p class="error">${escapeHtml(result.error)}</p>
-      <button type="button" class="catalog-back-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="catalog-back" data-nav="#/home">${icons.back}<span>بازگشت</span></button></div>`;
+      <button type="button" class="catalog-back-btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="catalog-back" data-nav="${backHref}">${icons.back}<span>بازگشت</span></button></div>`;
   }
 
   const fallbackKind: "movie" | "series" = result.kind === "series" ? "series" : "movie";
@@ -279,7 +304,7 @@ export async function renderCategoryScreen(route: RouteState): Promise<string> {
           data-tv-focusable
           data-tv-zone="chrome"
           data-tv-row="catalog-back"
-          data-nav="#/home"
+          data-nav="${backHref}"
         >${icons.back}<span>بازگشت</span></button>
       </div>
 
@@ -320,12 +345,13 @@ export function bindCatalogScreen(root: HTMLElement): void {
     bindHeroFocus(root);
     bindCatalogChrome(root, railsPage);
 
-    void (async () => {
-      const base = kind === "movies" ? MOVIES_PAGE_RAILS : SERIES_PAGE_RAILS;
-      const genres = await fetchGenreRails(kind === "movies" ? "movies" : "series");
-      const defs: RailDef[] = [...base, ...genres];
-      unbindPageRails = bindProgressiveRails(root, defs);
-    })();
+    const base = kind === "movies" ? MOVIES_PAGE_RAILS : SERIES_PAGE_RAILS;
+    // Core page rails start immediately; genres append when ready.
+    const controller = bindProgressiveRails(root, [...base]);
+    unbindPageRails = () => controller.destroy();
+    void fetchGenreRails(kind === "movies" ? "movies" : "series").then((genres) => {
+      controller.appendDefs(genres);
+    });
     return;
   }
 
@@ -335,39 +361,68 @@ export function bindCatalogScreen(root: HTMLElement): void {
 }
 
 function bindCatalogChrome(root: HTMLElement, page: HTMLElement): void {
-  const scrollByPage = (dir: "up" | "down") => {
-    const scroller =
-      page.querySelector<HTMLElement>("[data-rails-viewport]") ||
-      root.querySelector<HTMLElement>("#tv-main") ||
-      document.documentElement;
-    const amount = Math.max(280, Math.floor(window.innerHeight * 0.55));
-    scroller.scrollBy({ top: dir === "down" ? amount : -amount, behavior: "auto" });
-    invalidateFocusCache();
+  const isCategoryList = page.hasAttribute("data-category-list");
 
-    const cards = Array.from(
-      page.querySelectorAll<HTMLElement>(".poster-card[data-tv-focusable], [data-tv-zone='rails']"),
+  const scrollCategoryByPage = (dir: "up" | "down") => {
+    const scroller =
+      root.querySelector<HTMLElement>("#tv-main") ||
+      document.querySelector<HTMLElement>("#tv-main") ||
+      document.documentElement;
+    const viewH = scroller.clientHeight || window.innerHeight;
+    const amount = Math.max(280, Math.floor(viewH * 0.7));
+    const delta = dir === "down" ? amount : -amount;
+    const before = scroller.scrollTop;
+    scroller.scrollTop = Math.max(
+      0,
+      Math.min(
+        scroller.scrollHeight - scroller.clientHeight,
+        before + delta,
+      ),
     );
-    if (!cards.length) return;
-    const mid = window.innerHeight * 0.55;
-    let best = cards[0]!;
-    let bestDist = Number.POSITIVE_INFINITY;
-    for (const card of cards) {
-      const y = card.getBoundingClientRect().top;
-      const d = Math.abs(y - mid);
-      if (d < bestDist) {
-        bestDist = d;
-        best = card;
-      }
+
+    // If still stuck (layout race), retry on next frame.
+    if (scroller.scrollTop === before && delta !== 0) {
+      window.requestAnimationFrame(() => {
+        scroller.scrollTop = Math.max(
+          0,
+          Math.min(scroller.scrollHeight - scroller.clientHeight, before + delta),
+        );
+      });
     }
-    focusElement(best);
+
+    invalidateFocusCache();
+    window.requestAnimationFrame(() => {
+      const cards = Array.from(
+        page.querySelectorAll<HTMLElement>(".poster-card[data-tv-focusable]"),
+      ).filter((card) => {
+        const r = card.getBoundingClientRect();
+        return r.bottom > 80 && r.top < window.innerHeight - 40;
+      });
+      if (!cards.length) return;
+      const mid = window.innerHeight * 0.45;
+      let best = cards[0]!;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (const card of cards) {
+        const d = Math.abs(card.getBoundingClientRect().top - mid);
+        if (d < bestDist) {
+          bestDist = d;
+          best = card;
+        }
+      }
+      focusElement(best);
+    });
   };
 
-  page.querySelectorAll<HTMLElement>("[data-catalog-scroll]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const dir = btn.getAttribute("data-catalog-scroll") === "up" ? "up" : "down";
-      scrollByPage(dir);
+  if (isCategoryList) {
+    page.querySelectorAll<HTMLElement>("[data-catalog-scroll]").forEach((btn) => {
+      btn.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const dir = btn.getAttribute("data-catalog-scroll") === "up" ? "up" : "down";
+        scrollCategoryByPage(dir);
+      });
     });
-  });
+  }
 
   page.querySelectorAll<HTMLElement>(".catalog-back-btn[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => {
