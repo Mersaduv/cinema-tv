@@ -846,6 +846,7 @@ a { color: var(--accent-soft); }
 
 .tv-search-chip,
 .tv-search-filter-opt {
+  direction: rtl;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
@@ -881,6 +882,8 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-filter-options {
+  /* Keep grid columns physical LTR so D-pad index matches on-screen order. */
+  direction: ltr;
   display: grid;
   grid-template-columns: repeat(var(--filter-opt-cols, 4), minmax(0, 1fr));
   gap: 8px;

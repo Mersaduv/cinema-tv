@@ -632,7 +632,7 @@ function resolveMove(
     return null;
   }
 
-  // Filter option grid — stable row/col stepping (no spatial jumping).
+  // Filter option grid — physical L/R (RTL grid mirrors DOM index) + exit to keyboard.
   if (zone === "search-filter-opts") {
     const ordered = [...sameZone].sort(
       (a, b) =>
@@ -649,13 +649,20 @@ function resolveMove(
           ?.getAttribute("data-filter-opt-cols") || 4,
       ),
     );
+    const row = Math.floor(at / cols);
+    // Sort by on-screen X so ArrowLeft/Right follow the remote, not RTL index order.
+    const rowItems = ordered
+      .filter((_, i) => Math.floor(i / cols) === row)
+      .sort((a, b) => a.x - b.x || a.index - b.index);
+    const rowAt = rowItems.findIndex((i) => i.el === from.el);
 
     if (direction === "left") {
-      if (at % cols > 0) return ordered[at - 1] || null;
+      if (rowAt > 0) return rowItems[rowAt - 1]!;
       return null;
     }
     if (direction === "right") {
-      if (at % cols < cols - 1 && ordered[at + 1]) return ordered[at + 1]!;
+      if (rowAt >= 0 && rowAt < rowItems.length - 1) return rowItems[rowAt + 1]!;
+      // Physical right edge of any options row → jump to the keyboard pane.
       if (searchKb.length) return pickClosestY(searchKb, from.y) || searchKb[0]!;
       return null;
     }
