@@ -477,6 +477,7 @@ function resolveMove(
       z !== "player" &&
       z !== "search-kb" &&
       z !== "search-filters" &&
+      z !== "search-filter-opts" &&
       z !== "search-results"
     );
   });
@@ -487,8 +488,9 @@ function resolveMove(
   const rails = inZone(items, "rails");
   const searchKb = inZone(items, "search-kb");
   const searchFilters = inZone(items, "search-filters");
+  const searchFilterOpts = inZone(items, "search-filter-opts");
   const searchResults = inZone(items, "search-results");
-  const searchMain = [...searchFilters, ...searchResults];
+  const searchMain = [...searchFilters, ...searchFilterOpts, ...searchResults];
 
   // Modal + fullscreen TV player: trap focus until closed.
   if (zone === "modal" || zone === "player") {
@@ -630,18 +632,93 @@ function resolveMove(
     return null;
   }
 
+  // Filter option grid — stable row/col stepping (no spatial jumping).
+  if (zone === "search-filter-opts") {
+    const ordered = [...sameZone].sort(
+      (a, b) =>
+        Number(a.el.getAttribute("data-tv-index") || a.index) -
+        Number(b.el.getAttribute("data-tv-index") || b.index),
+    );
+    const at = ordered.findIndex((i) => i.el === from.el);
+    if (at < 0) return null;
+    const cols = Math.max(
+      1,
+      Number(
+        from.el
+          .closest("[data-filter-opt-cols]")
+          ?.getAttribute("data-filter-opt-cols") || 4,
+      ),
+    );
+
+    if (direction === "left") {
+      if (at % cols > 0) return ordered[at - 1] || null;
+      return null;
+    }
+    if (direction === "right") {
+      if (at % cols < cols - 1 && ordered[at + 1]) return ordered[at + 1]!;
+      if (searchKb.length) return pickClosestY(searchKb, from.y) || searchKb[0]!;
+      return null;
+    }
+    if (direction === "up") {
+      const prev = ordered[at - cols];
+      if (prev) return prev;
+      if (searchFilters.length) {
+        return pickClosestX(searchFilters, from.x) || searchFilters[0]!;
+      }
+      return null;
+    }
+    if (direction === "down") {
+      const next = ordered[at + cols];
+      if (next) return next;
+      // Incomplete last row: land on the nearest remaining item in that column band.
+      const lastRowStart = Math.floor((ordered.length - 1) / cols) * cols;
+      if (at < lastRowStart) {
+        const col = at % cols;
+        const fallback = ordered[lastRowStart + col] || ordered[ordered.length - 1];
+        if (fallback && fallback.el !== from.el) return fallback;
+      }
+      if (searchResults.length) {
+        return pickClosestX(searchResults, from.x) || searchResults[0]!;
+      }
+      return null;
+    }
+    return null;
+  }
+
   // Search filters / results (physical LEFT panel) — RIGHT exits to keyboard
   if (zone === "search-filters" || zone === "search-results") {
     if (direction === "up" || direction === "down") {
-      const within =
-        stepVerticalInZone(sameZone, from, direction) ||
-        spatialInZone(sameZone, from, direction);
+      const within = stepVerticalInZone(sameZone, from, direction);
       if (within) return within;
-      if (direction === "down" && zone === "search-filters" && searchResults.length) {
-        return pickClosestY(searchResults, from.y) || searchResults[0]!;
+      if (direction === "down" && zone === "search-filters") {
+        if (searchFilterOpts.length) {
+          const byIndex = [...searchFilterOpts].sort(
+            (a, b) =>
+              Number(a.el.getAttribute("data-tv-index") || a.index) -
+              Number(b.el.getAttribute("data-tv-index") || b.index),
+          );
+          const firstRowY = byIndex[0]!.y;
+          const firstRow = byIndex.filter((i) => Math.abs(i.y - firstRowY) < LINE_Y);
+          return pickClosestX(firstRow, from.x) || byIndex[0]!;
+        }
+        if (searchResults.length) {
+          return pickClosestY(searchResults, from.y) || searchResults[0]!;
+        }
       }
-      if (direction === "up" && zone === "search-results" && searchFilters.length) {
-        return pickClosestY(searchFilters, from.y) || searchFilters[0]!;
+      if (direction === "up" && zone === "search-results") {
+        if (searchFilterOpts.length) {
+          const byIndex = [...searchFilterOpts].sort(
+            (a, b) =>
+              Number(a.el.getAttribute("data-tv-index") || a.index) -
+              Number(b.el.getAttribute("data-tv-index") || b.index),
+          );
+          const last = byIndex[byIndex.length - 1]!;
+          const lastRow = byIndex.filter((i) => Math.abs(i.y - last.y) < LINE_Y);
+          return pickClosestX(lastRow, from.x) || last;
+        }
+        if (searchFilters.length) {
+          return pickClosestY(searchFilters, from.y) || searchFilters[0]!;
+        }
       }
       return null;
     }
@@ -652,10 +729,6 @@ function resolveMove(
       const along = peers[at + step];
       if (along) return along;
     }
-    // Allow wrap-line movement inside filters/results before leaving the pane.
-    const spatial = spatialInZone(sameZone, from, direction);
-    if (spatial) return spatial;
-    // At horizontal edge: jump to the keyboard pane (right).
     if (direction === "right" && searchKb.length) {
       return pickClosestY(searchKb, from.y) || searchKb[0]!;
     }

@@ -154,7 +154,7 @@ export function renderSearchScreen(): string {
                 data-tv-zone="search-filters"
                 data-tv-row="search-filters-actions"
                 data-search-action="back"
-              >${icons.back}<span>بازگشت</span></button>
+              ><span>بازگشت</span>${icons.back}</button>
             </div>
           </div>
           <div class="tv-search-filter-chips" id="tv-search-filter-chips" role="toolbar" aria-label="فیلترها">
@@ -260,9 +260,17 @@ export function bindSearchScreen(root: ParentNode): void {
   let filters = emptyFilters();
   let openFilter: FilterKey | null = null;
   let filterOptions: FilterOptionsPayload | null = null;
+  const PAGE_SIZE = 12;
+  const FILTER_OPT_COLS = 4;
   let debounceTimer: number | null = null;
   let requestSeq = 0;
   let abortCtrl: AbortController | null = null;
+  let loadingMore = false;
+  let moviePage = 1;
+  let seriesPage = 1;
+  let movieLastPage = 1;
+  let seriesLastPage = 1;
+  let seenIds = new Set<string>();
 
   const syncChipActive = () => {
     chips.querySelectorAll<HTMLElement>("[data-filter-key]").forEach((btn) => {
@@ -286,26 +294,44 @@ export function bindSearchScreen(root: ParentNode): void {
       </div>`;
   };
 
-  const renderResults = (items: Array<{ item: CatalogCard; kind: "movie" | "series" }>) => {
-    if (!items.length) {
-      renderEmpty("نتیجه‌ای یافت نشد");
-      return;
-    }
-    results.innerHTML = `<div class="tv-search-grid poster-grid">${items
-      .map(({ item, kind }, index) =>
-        renderPosterCard(item, kind, {
-          row: "search-results",
-          autofocus: index === 0,
-        }).replace('data-tv-zone="rails"', 'data-tv-zone="search-results"'),
-      )
-      .join("")}</div>`;
-    invalidateFocusCache();
+  const cardKey = (item: CatalogCard, kind: "movie" | "series") =>
+    `${kind}:${item.id ?? item.slug ?? item.title ?? item.name ?? Math.random()}`;
+
+  const cardHtml = (
+    item: CatalogCard,
+    kind: "movie" | "series",
+    index: number,
+    autofocus: boolean,
+  ) => {
+    const row = `search-results-${Math.floor(index / 4)}`;
+    return renderPosterCard(item, kind, {
+      row,
+      autofocus,
+    }).replace('data-tv-zone="rails"', 'data-tv-zone="search-results"');
   };
 
-  const buildCatalogParams = (q: string): string => {
+  const ensureGrid = (): HTMLElement => {
+    let grid = results.querySelector<HTMLElement>(".tv-search-grid");
+    if (!grid) {
+      results.innerHTML = `<div class="tv-search-grid poster-grid"></div><div class="tv-search-load-more" hidden>در حال بارگذاری...</div>`;
+      grid = results.querySelector<HTMLElement>(".tv-search-grid")!;
+    }
+    return grid;
+  };
+
+  const extractPagination = (payload: unknown): { current: number; last: number } => {
+    if (!payload || typeof payload !== "object") return { current: 1, last: 1 };
+    const root = payload as Record<string, unknown>;
+    const meta = (root.pagination || root.meta || {}) as Record<string, unknown>;
+    const current = Number(meta.current_page ?? 1) || 1;
+    const last = Number(meta.last_page ?? 1) || 1;
+    return { current, last: Math.max(1, last) };
+  };
+
+  const buildCatalogParams = (q: string, page: number): string => {
     const params = new URLSearchParams();
-    params.set("per_page", "24");
-    params.set("page", "1");
+    params.set("per_page", String(PAGE_SIZE));
+    params.set("page", String(page));
     if (q) params.set("search", q);
     if (filters.sort) params.set("sort", filters.sort);
     else if (q) params.set("sort", "popular");
@@ -321,38 +347,51 @@ export function bindSearchScreen(root: ParentNode): void {
     return params.toString();
   };
 
-  const runSearch = async () => {
-    const q = input.value.trim();
-    const seq = ++requestSeq;
+  const hasMorePages = () => moviePage < movieLastPage || seriesPage < seriesLastPage;
 
-    if (!q && !hasActiveFilters(filters)) {
-      abortCtrl?.abort();
-      abortCtrl = null;
-      renderEmpty();
+  const appendItems = (
+    items: Array<{ item: CatalogCard; kind: "movie" | "series" }>,
+    reset: boolean,
+  ) => {
+    if (reset) {
+      seenIds = new Set();
+      results.innerHTML = "";
+    }
+    const unique = items.filter(({ item, kind }) => {
+      const key = cardKey(item, kind);
+      if (seenIds.has(key)) return false;
+      seenIds.add(key);
+      return true;
+    });
+    if (!unique.length && reset) {
+      renderEmpty("نتیجه‌ای یافت نشد");
       return;
     }
+    if (!unique.length) return;
 
-    abortCtrl?.abort();
-    abortCtrl = new AbortController();
-    const signal = abortCtrl.signal;
+    const grid = ensureGrid();
+    const startIndex = grid.querySelectorAll(".poster-card").length;
+    const html = unique
+      .map(({ item, kind }, i) => cardHtml(item, kind, startIndex + i, reset && i === 0))
+      .join("");
+    grid.insertAdjacentHTML("beforeend", html);
+    invalidateFocusCache();
+  };
 
-    results.innerHTML = `<div class="tv-search-empty"><p class="muted">در حال جستجو...</p></div>`;
-
-    // Same strategy as cinema-front: parallel catalog search with AbortSignal.
-    const qs = buildCatalogParams(q);
+  const fetchPage = async (page: number, signal: AbortSignal) => {
+    const q = input.value.trim();
+    const qs = buildCatalogParams(q, page);
     const [moviesRes, seriesRes] = await Promise.all([
       apiGet(`/movies?${qs}`, { signal }),
       apiGet(`/series?${qs}`, { signal }),
     ]);
-    if (seq !== requestSeq || signal.aborted) return;
+    return { moviesRes, seriesRes };
+  };
 
-    if (!moviesRes.ok && !seriesRes.ok) {
-      const msg = moviesRes.message || seriesRes.message || "خطا در جستجو";
-      if (msg.toLowerCase().includes("abort")) return;
-      results.innerHTML = `<div class="tv-search-empty error">${msg}</div>`;
-      return;
-    }
-
+  const collectFromResponses = (
+    moviesRes: Awaited<ReturnType<typeof apiGet>>,
+    seriesRes: Awaited<ReturnType<typeof apiGet>>,
+  ) => {
     let collected: Array<{ item: CatalogCard; kind: "movie" | "series" }> = [
       ...extractCatalogItems(moviesRes.ok ? moviesRes.data : undefined).map((item) => ({
         item,
@@ -363,7 +402,6 @@ export function bindSearchScreen(root: ParentNode): void {
         kind: "series" as const,
       })),
     ];
-
     collected = collected.filter(({ item }) => matchesFilters(item, filters));
     if (filters.sort === "title_asc") {
       collected.sort((a, b) =>
@@ -386,8 +424,110 @@ export function bindSearchScreen(root: ParentNode): void {
           Number(a.item.rating ?? a.item.filter_rating ?? 0),
       );
     }
+    return collected;
+  };
 
-    renderResults(collected);
+  const runSearch = async () => {
+    const q = input.value.trim();
+    const seq = ++requestSeq;
+
+    if (!q && !hasActiveFilters(filters)) {
+      abortCtrl?.abort();
+      abortCtrl = null;
+      moviePage = 1;
+      seriesPage = 1;
+      movieLastPage = 1;
+      seriesLastPage = 1;
+      renderEmpty();
+      return;
+    }
+
+    abortCtrl?.abort();
+    abortCtrl = new AbortController();
+    const signal = abortCtrl.signal;
+    loadingMore = false;
+    moviePage = 1;
+    seriesPage = 1;
+
+    results.innerHTML = `<div class="tv-search-empty"><p class="muted">در حال جستجو...</p></div>`;
+
+    const { moviesRes, seriesRes } = await fetchPage(1, signal);
+    if (seq !== requestSeq || signal.aborted) return;
+
+    if (!moviesRes.ok && !seriesRes.ok) {
+      const msg = moviesRes.message || seriesRes.message || "خطا در جستجو";
+      if (msg.toLowerCase().includes("abort")) return;
+      results.innerHTML = `<div class="tv-search-empty error">${msg}</div>`;
+      return;
+    }
+
+    const moviePag = extractPagination(moviesRes.ok ? moviesRes.data : undefined);
+    const seriesPag = extractPagination(seriesRes.ok ? seriesRes.data : undefined);
+    movieLastPage = moviePag.last;
+    seriesLastPage = seriesPag.last;
+    moviePage = 1;
+    seriesPage = 1;
+
+    appendItems(collectFromResponses(moviesRes, seriesRes), true);
+  };
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMorePages()) return;
+    const q = input.value.trim();
+    if (!q && !hasActiveFilters(filters)) return;
+
+    loadingMore = true;
+    const hint = results.querySelector<HTMLElement>(".tv-search-load-more");
+    if (hint) hint.hidden = false;
+
+    const nextMovie = Math.min(moviePage + 1, movieLastPage);
+    const nextSeries = Math.min(seriesPage + 1, seriesLastPage);
+    const nextPage = Math.max(
+      moviePage < movieLastPage ? nextMovie : 0,
+      seriesPage < seriesLastPage ? nextSeries : 0,
+    );
+    if (nextPage <= 0) {
+      loadingMore = false;
+      if (hint) hint.hidden = true;
+      return;
+    }
+
+    const seq = requestSeq;
+    abortCtrl?.abort();
+    abortCtrl = new AbortController();
+    const signal = abortCtrl.signal;
+
+    try {
+      const { moviesRes, seriesRes } = await fetchPage(nextPage, signal);
+      if (seq !== requestSeq || signal.aborted) return;
+      if (moviesRes.ok) {
+        moviePage = nextPage;
+        movieLastPage = extractPagination(moviesRes.data).last;
+      }
+      if (seriesRes.ok) {
+        seriesPage = nextPage;
+        seriesLastPage = extractPagination(seriesRes.data).last;
+      }
+      appendItems(collectFromResponses(moviesRes, seriesRes), false);
+    } finally {
+      loadingMore = false;
+      const loadHint = results.querySelector<HTMLElement>(".tv-search-load-more");
+      if (loadHint) loadHint.hidden = true;
+    }
+  };
+
+  const maybeLoadMoreFromScroll = () => {
+    const remaining = results.scrollHeight - results.scrollTop - results.clientHeight;
+    if (remaining < 280) void loadMore();
+  };
+
+  const maybeLoadMoreFromFocus = () => {
+    const cards = results.querySelectorAll(".poster-card");
+    if (!cards.length) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !results.contains(active)) return;
+    const index = Array.from(cards).indexOf(active);
+    if (index >= 0 && index >= cards.length - 4) void loadMore();
   };
 
   const scheduleSearch = () => {
@@ -492,21 +632,29 @@ export function bindSearchScreen(root: ParentNode): void {
     panel.innerHTML = `
       <div class="tv-search-filter-panel-inner">
         <div class="tv-search-filter-panel-title">${title}</div>
-        <div class="tv-search-filter-options" data-tv-row="search-filter-opts">
+        <div
+          class="tv-search-filter-options"
+          style="--filter-opt-cols:${FILTER_OPT_COLS}"
+          data-filter-opt-cols="${FILTER_OPT_COLS}"
+        >
           ${
             options
-              .map(
-                (opt) => `
+              .map((opt, index) => {
+                const row = Math.floor(index / FILTER_OPT_COLS);
+                const col = index % FILTER_OPT_COLS;
+                return `
             <button
               type="button"
               class="tv-search-filter-opt${isSelected(key, opt.value) ? " is-selected" : ""}"
               data-tv-focusable
-              data-tv-zone="search-filters"
-              data-tv-row="search-filter-opts"
+              data-tv-zone="search-filter-opts"
+              data-tv-row="filter-opt-${row}"
+              data-tv-col="${col}"
+              data-tv-index="${index}"
               data-filter-opt="${escapeAttr(opt.value)}"
               data-filter-for="${key}"
-            >${escapeAttr(opt.label)}</button>`,
-              )
+            >${escapeAttr(opt.label)}</button>`;
+              })
               .join("") || `<div class="muted">موردی نیست</div>`
           }
         </div>
@@ -595,6 +743,15 @@ export function bindSearchScreen(root: ParentNode): void {
       void runSearch();
     }
   });
+
+  results.addEventListener("scroll", () => maybeLoadMoreFromScroll(), { passive: true });
+  page.addEventListener(
+    "focusin",
+    () => {
+      window.setTimeout(() => maybeLoadMoreFromFocus(), 0);
+    },
+    true,
+  );
 
   // Remote phone text / search sync
   const onRemoteQuery = (event: Event) => {
