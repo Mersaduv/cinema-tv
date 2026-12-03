@@ -73,8 +73,20 @@ export type RailDef = {
 type Pool = { items?: CatalogCard[] };
 export type HomeCriticalPayload = Record<string, Pool | undefined>;
 
-type FilterGenre = { id?: number | string; name?: string; slug?: string };
-type FilterOptions = { genres?: FilterGenre[] };
+type FilterGenre = {
+  id?: number | string;
+  name?: string;
+  slug?: string;
+  tmdb_id?: number | null;
+};
+/** Matches /filter-options payload (cinema-front FilterOptions). */
+type FilterOptions = {
+  catalog_genres?: FilterGenre[];
+  movie_genres?: FilterGenre[];
+  tv_genres?: FilterGenre[];
+  /** Legacy/alias — not returned by current backend. */
+  genres?: FilterGenre[];
+};
 
 /**
  * Home rails — mirrors cinema-front app/page.tsx + HomeDeferredRails order.
@@ -211,7 +223,7 @@ export const HOME_RAIL_DEFS: RailDef[] = [
       title: "انیمیشن و کارتون",
       kind: "mixed",
       sort: "release_year_desc",
-      genreSlugs: "animation",
+      genreSlugs: "animation,cartoon,anime",
     }),
     page: "home",
   },
@@ -450,6 +462,92 @@ function dedupe(items: CatalogCard[]): CatalogCard[] {
   return out;
 }
 
+function withCatalogKind(items: CatalogCard[], kind: "movie" | "series"): CatalogCard[] {
+  return items.map((item) => ({
+    ...item,
+    kind,
+    content_type: kind,
+  }));
+}
+
+function ratingScore(item: CatalogCard): number {
+  const raw = item.rating ?? item.filter_rating ?? item.details?.rating ?? 0;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** cinema-front mergePopularItems — interleave movies+series by rating. */
+export function mergePopularItems(
+  movies: CatalogCard[],
+  series: CatalogCard[],
+  limit = RAIL_ITEM_LIMIT,
+): CatalogCard[] {
+  return dedupe([
+    ...withCatalogKind(movies, "movie"),
+    ...withCatalogKind(series, "series"),
+  ])
+    .sort((left, right) => {
+      const diff = ratingScore(right) - ratingScore(left);
+      if (diff !== 0) return diff;
+      return Number(right.id || 0) - Number(left.id || 0);
+    })
+    .slice(0, limit);
+}
+
+function releaseYearScore(item: CatalogCard): number {
+  const n = Number(item.release_year || 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function mergeByReleaseYear(
+  movies: CatalogCard[],
+  series: CatalogCard[],
+  limit = RAIL_ITEM_LIMIT,
+): CatalogCard[] {
+  return dedupe([
+    ...withCatalogKind(movies, "movie"),
+    ...withCatalogKind(series, "series"),
+  ])
+    .sort((left, right) => {
+      const diff = releaseYearScore(right) - releaseYearScore(left);
+      if (diff !== 0) return diff;
+      return Number(right.id || 0) - Number(left.id || 0);
+    })
+    .slice(0, limit);
+}
+
+/** Same pool resolution as cinema-front findGenreBySlug / genrePool. */
+function genrePool(filterOptions: FilterOptions | null | undefined): FilterGenre[] {
+  if (!filterOptions) return [];
+  const seen = new Set<string>();
+  const pool: FilterGenre[] = [];
+  for (const genre of [
+    ...(filterOptions.catalog_genres ?? []),
+    ...(filterOptions.movie_genres ?? []),
+    ...(filterOptions.tv_genres ?? []),
+    ...(filterOptions.genres ?? []),
+  ]) {
+    const id = genre?.id;
+    if (id == null || id === "") continue;
+    const key = String(id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pool.push(genre);
+  }
+  return pool;
+}
+
+function findGenreBySlug(
+  filterOptions: FilterOptions | null | undefined,
+  slug: string,
+): FilterGenre | null {
+  const needle = slug.toLowerCase();
+  return (
+    genrePool(filterOptions).find((genre) => String(genre.slug || "").toLowerCase() === needle) ||
+    null
+  );
+}
+
 export function poolItems(data: HomeCriticalPayload | undefined, keys: string[]): CatalogCard[] {
   if (!data) return [];
   const items: CatalogCard[] = [];
@@ -539,56 +637,80 @@ export async function buildRailHtml(
 }
 
 async function fetchAnimationMerged(): Promise<CatalogCard[]> {
-  const qs = "per_page=8&sort=release_year_desc&carousel=1&genre_slugs=animation,cartoon,anime";
+  // Prefer resolved genre ids (cinema-front animation subtypes); fall back to slugs.
+  const opts = await apiGet<FilterOptions>("/filter-options");
+  const pool = genrePool(opts.ok ? opts.data : null);
+  const resolvedIds = ["animation", "cartoon", "anime"]
+    .map((slug) => {
+      const hit = pool.find((g) => String(g.slug || "").toLowerCase() === slug);
+      return hit?.id;
+    })
+    .filter((id): id is string | number => id != null && id !== "")
+    .map((id) => String(id));
+  // Backend accepts up to ~3 genre filters for carousel rails.
+  const genreQuery =
+    resolvedIds.length > 0
+      ? `genre_ids=${resolvedIds.slice(0, 3).map(encodeURIComponent).join(",")}`
+      : "genre_slugs=animation,cartoon,anime";
+  const qs = `per_page=8&sort=release_year_desc&carousel=1&${genreQuery}`;
   const [movies, series] = await Promise.all([
     apiGet(`/movies?${qs}`),
     apiGet(`/series?${qs}`),
   ]);
-  return dedupe([
-    ...extractCatalogItems(movies.ok ? movies.data : undefined),
-    ...extractCatalogItems(series.ok ? series.data : undefined),
-  ]).slice(0, RAIL_ITEM_LIMIT);
+  return mergeByReleaseYear(
+    extractCatalogItems(movies.ok ? movies.data : undefined),
+    extractCatalogItems(series.ok ? series.data : undefined),
+  );
 }
 
+/**
+ * Build genre rails in the same order as cinema-front HOME_GENRE_RAIL_DEFINITIONS.
+ * - home: movies / series / mixed (merged) per definition
+ * - movies: only movie+mixed defs, forced to /movies + genre_ids
+ * - series: only series+mixed defs, forced to /series + genre_ids
+ */
 export async function fetchGenreRails(
   page: "home" | "movies" | "series",
 ): Promise<RailDef[]> {
   const opts = await apiGet<FilterOptions>("/filter-options");
-  const genres = opts.data?.genres || [];
-  const bySlug = new Map(
-    genres
-      .filter((g) => g.slug)
-      .map((g) => [String(g.slug).toLowerCase(), g] as const),
-  );
+  if (!opts.ok || !opts.data) return [];
 
   const defs: RailDef[] = [];
   for (const g of HOME_GENRE_DEFS) {
     if (page === "movies" && g.kind === "series") continue;
     if (page === "series" && g.kind === "movie") continue;
 
-    const match = bySlug.get(g.slug.toLowerCase());
+    const match = findGenreBySlug(opts.data, g.slug);
     if (!match?.id) continue;
-    const id = encodeURIComponent(String(match.id));
-    const kind = page === "movies" ? "movie" : page === "series" ? "series" : g.kind;
-    const railKind = kind === "mixed" ? "mixed" : kind;
+
+    const genreId = String(match.id);
+    const idEnc = encodeURIComponent(genreId);
+
+    // Page scope overrides merged kind (movies page never hits /series).
+    const railKind: RailKind =
+      page === "movies" ? "movie" : page === "series" ? "series" : g.kind;
+
+    const apiPath =
+      railKind === "mixed"
+        ? `__mixed_genre__:${idEnc}`
+        : railKind === "series"
+          ? `/series?per_page=8&sort=popular&carousel=1&genre_ids=${idEnc}`
+          : `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${idEnc}`;
+
     defs.push({
       id: `genre-${g.slug}-${page}`,
       title: g.title,
       kind: railKind,
       mode: "api",
-      apiPath:
-        kind === "mixed"
-          ? `__mixed_genre__:${id}`
-          : kind === "series"
-            ? `/series?per_page=8&sort=popular&carousel=1&genre_ids=${id}`
-            : `/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`,
+      apiPath,
       moreHref: categoryMoreHref({
-        id: `genre-${match.id}`,
+        id: `genre-${genreId}`,
         title: g.title,
         kind: railKind,
         sort: "popular",
-        genreIds: match.id,
-        catalog: railKind === "series" ? "series" : railKind === "movie" ? "movies" : undefined,
+        genreIds: genreId,
+        catalog:
+          railKind === "series" ? "series" : railKind === "movie" ? "movies" : undefined,
       }),
       page,
     });
@@ -603,11 +725,10 @@ export async function fetchMaybeMixed(path: string): Promise<CatalogCard[]> {
       apiGet(`/movies?per_page=8&sort=popular&carousel=1&genre_ids=${id}`),
       apiGet(`/series?per_page=8&sort=popular&carousel=1&genre_ids=${id}`),
     ]);
-    const merged = [
-      ...extractCatalogItems(movies.ok ? movies.data : undefined),
-      ...extractCatalogItems(series.ok ? series.data : undefined),
-    ];
-    return dedupe(merged).slice(0, RAIL_ITEM_LIMIT);
+    return mergePopularItems(
+      extractCatalogItems(movies.ok ? movies.data : undefined),
+      extractCatalogItems(series.ok ? series.data : undefined),
+    );
   }
   const result = await apiGet(path);
   if (!result.ok) return [];

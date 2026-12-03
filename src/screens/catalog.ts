@@ -3,6 +3,8 @@ import { focusElement } from "../lib/focus";
 import {
   extractCatalogItems,
   fetchGenreRails,
+  mergeByReleaseYear,
+  mergePopularItems,
   MOVIES_PAGE_RAILS,
   SERIES_PAGE_RAILS,
 } from "../lib/homeRails";
@@ -100,7 +102,7 @@ const CATEGORIES: Record<string, CategoryDef> = {
   animation: {
     title: "انیمیشن و کارتون",
     kind: "mixed",
-    sort: "created",
+    sort: "release_year_desc",
   },
 };
 
@@ -208,13 +210,26 @@ async function fetchCategoryItems(route: RouteState): Promise<{
     if (!movies.ok && !series.ok) {
       return { title, kind, items: [], error: movies.message || series.message || "خطا" };
     }
+    const movieItems = extractCatalogItems(movies.ok ? movies.data : undefined);
+    const seriesItems = extractCatalogItems(series.ok ? series.data : undefined);
+    // Keep movie/series filters meaningful after merge (same as cinema-front).
+    const merged =
+      sort === "popular" || sort === "top_rated" || sort === "trending"
+        ? mergePopularItems(movieItems, seriesItems, 48)
+        : sort === "release_year_desc" || categoryId === "animation"
+          ? mergeByReleaseYear(movieItems, seriesItems, 48)
+          : dedupeCards([
+              ...movieItems.map((item) => ({ ...item, kind: "movie" as const, content_type: "movie" })),
+              ...seriesItems.map((item) => ({
+                ...item,
+                kind: "series" as const,
+                content_type: "series",
+              })),
+            ]);
     return {
       title,
       kind,
-      items: dedupeCards([
-        ...extractCatalogItems(movies.ok ? movies.data : undefined),
-        ...extractCatalogItems(series.ok ? series.data : undefined),
-      ]),
+      items: merged,
     };
   }
 
