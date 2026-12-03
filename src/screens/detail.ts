@@ -138,14 +138,27 @@ function audioLanguagesLine(item: Record<string, unknown>, details: Record<strin
     .filter(Boolean);
   if (fromTracks.length) return [...new Set(fromTracks)].join(" • ");
 
+  const explicit = str(item.audio_languages, details.audio_languages);
+  if (explicit) return explicit;
+
   const parts: string[] = [];
   const hasFa = Boolean(
     item.has_dubbed_audio || item.has_dubbed || details.has_dubbed_audio,
   );
-  const hasEn = Boolean(item.has_original_audio ?? true);
-  if (hasEn) parts.push("انگلیسی");
+  // Only show English when the API explicitly says original audio exists.
+  const hasEn = item.has_original_audio === true || details.has_original_audio === true;
   if (hasFa) parts.push("فارسی");
-  return parts.join(" • ") || "—";
+  if (hasEn) parts.push("انگلیسی");
+  return parts.join(" • ");
+}
+
+/** Viewer display: age number with "+" (e.g. "13+"). */
+function formatAgeRatingLabel(value: string): string {
+  const raw = value.trim();
+  if (!raw || raw === "—") return "";
+  const match = raw.match(/(\d{1,2})\s*\+?/);
+  if (match) return `${match[1]}+`;
+  return raw;
 }
 
 function unwrapDetail(
@@ -359,6 +372,8 @@ function renderCastCard(member: CastMember, index: number): string {
 }
 
 function renderInfoMetaItem(label: string, value: string, index: number): string {
+  const cleaned = (value || "").trim();
+  if (!cleaned || cleaned === "—") return "";
   return `
     <button
       type="button"
@@ -369,7 +384,7 @@ function renderInfoMetaItem(label: string, value: string, index: number): string
       tabindex="0"
     >
       <div class="detail-info-meta-label">${esc(label)}</div>
-      <div class="detail-info-meta-value">${esc(value || "—")}</div>
+      <div class="detail-info-meta-value">${esc(cleaned)}</div>
     </button>
   `;
 }
@@ -421,7 +436,9 @@ export async function renderDetailScreen(
   const ratingNum = Number(item.rating ?? details.rating ?? item.filter_rating);
   const rating = Number.isFinite(ratingNum) && ratingNum > 0 ? toFa(ratingNum.toFixed(1)) : "";
   const year = item.release_year ? toFa(String(item.release_year)) : "";
-  const age = str(item.age_rating, item.content_rating, details.age_rating);
+  const age = formatAgeRatingLabel(
+    str(item.age_rating, item.content_rating, details.age_rating),
+  );
   const duration =
     kind === "movie"
       ? formatDuration(item.duration_seconds, details.runtime_minutes)
@@ -446,14 +463,16 @@ export async function renderDetailScreen(
   const kindLabel = kind === "movie" ? "فیلم" : "سریال";
 
   const metaBits = [
-    rating ? `<span class="detail-meta-item">IMDb ${rating}</span>` : "",
+    rating
+      ? `<span class="detail-meta-item detail-meta-imdb"><span class="detail-imdb-label">IMDb</span><span class="detail-imdb-score">${rating}</span></span>`
+      : "",
     `<span class="detail-meta-item">${kindLabel}</span>`,
     year ? `<span class="detail-meta-item">${year}</span>` : "",
     duration ? `<span class="detail-meta-item">${duration}</span>` : "",
-    age ? `<span class="detail-meta-item">${esc(age)}</span>` : "",
+    age ? `<span class="detail-meta-item detail-meta-age">${esc(age)}</span>` : "",
   ]
     .filter(Boolean)
-    .join('<span class="detail-meta-dot">·</span>');
+    .join('<span class="detail-meta-dot" aria-hidden="true">·</span>');
 
   const actions = [
     actionBtn("play", "پخش", icons.play, {
@@ -570,12 +589,12 @@ export async function renderDetailScreen(
           </section>
 
           <section class="detail-info-meta" aria-label="اطلاعات تکمیلی">
-            ${renderInfoMetaItem("مبدأ", origin || "—", 0)}
+            ${renderInfoMetaItem("مبدأ", origin, 0)}
             ${renderInfoMetaItem("زبان‌های صوتی", audio, 1)}
-            ${renderInfoMetaItem("دسته‌بندی", genres || "—", 2)}
-            ${renderInfoMetaItem("تاریخ انتشار", year || "—", 3)}
-            ${renderInfoMetaItem("مدت زمان", duration || "—", 4)}
-            ${renderInfoMetaItem("رده سنی", age || "—", 5)}
+            ${renderInfoMetaItem("ژانر", genres, 2)}
+            ${renderInfoMetaItem("تاریخ انتشار", year, 3)}
+            ${renderInfoMetaItem("مدت زمان", duration, 4)}
+            ${renderInfoMetaItem("رده سنی", age, 5)}
           </section>
         </div>
       </div>

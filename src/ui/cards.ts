@@ -24,13 +24,28 @@ export type CatalogCard = {
   filter_rating?: number | null;
   has_dubbed_audio?: boolean;
   has_dubbed?: boolean;
-  has_subtitle?: boolean;
+  has_subtitle?: boolean | number | string;
+  subtitle_source_url?: string | null;
+  subtitle_source_path?: string | null;
   genres?: Array<{ name?: string }> | string[];
-  details?: { genres?: string; rating?: number | string | null };
+  details?: {
+    genres?: string;
+    rating?: number | string | null;
+    has_subtitle?: boolean | number | string;
+  };
   duration_label?: string;
   age_rating?: string;
   audio_languages?: string;
 };
+
+function truthyFlag(value: unknown): boolean {
+  if (value === true || value === 1 || value === "1") return true;
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    return v === "true" || v === "yes";
+  }
+  return false;
+}
 
 function posterOf(item: CatalogCard): string {
   return mediaUrl(
@@ -75,8 +90,11 @@ export function cardMeta(item: CatalogCard, kind: "movie" | "series"): HeroCardM
     year: item.release_year ?? null,
     rating: ratingOf(item),
     genres: genreLine(item),
-    dubbed: Boolean(item.has_dubbed_audio || item.has_dubbed),
-    subtitle: Boolean(item.has_subtitle),
+    dubbed: truthyFlag(item.has_dubbed_audio) || truthyFlag(item.has_dubbed),
+    subtitle:
+      truthyFlag(item.has_subtitle) ||
+      truthyFlag(item.details?.has_subtitle) ||
+      Boolean(item.subtitle_source_url || item.subtitle_source_path),
     audio: item.audio_languages || undefined,
     age: item.age_rating || undefined,
     duration: item.duration_label || undefined,
@@ -95,10 +113,12 @@ export function renderPosterCard(
       ? `#/movie/${encodeURIComponent(slug)}`
       : `#/series-detail/${encodeURIComponent(slug)}`;
   const poster = meta.poster || "";
+  // Match cinema-front CatalogPosterCard: feature badges first, then kind.
   const tags = [
-    meta.kind === "movie" ? "فیلم" : "سریال",
-    meta.dubbed ? "دوبله" : "",
-  ].filter(Boolean);
+    meta.dubbed ? { label: "دوبله فارسی", tone: "feature" } : null,
+    meta.subtitle ? { label: "زیرنویس", tone: "feature" } : null,
+    { label: meta.kind === "movie" ? "فیلم" : "سریال", tone: "kind" },
+  ].filter((tag): tag is { label: string; tone: string } => Boolean(tag));
 
   return `
     <button
@@ -119,7 +139,14 @@ export function renderPosterCard(
             ? `<img class="poster-thumb-img" src="${escapeAttr(poster)}" alt="" loading="lazy" decoding="async" draggable="false" />`
             : ""
         }
-        <div class="poster-tags">${tags.map((t) => `<span class="poster-tag">${t}</span>`).join("")}</div>
+        <div class="poster-tags" data-tv-poster-badge>
+          ${tags
+            .map(
+              (t) =>
+                `<span class="poster-tag poster-tag-${t.tone}">${escapeHtml(t.label)}</span>`,
+            )
+            .join("")}
+        </div>
       </div>
       <div class="poster-title movie-poster-title"><span class="movie-poster-title-text">${escapeHtml(meta.title || "")}</span></div>
     </button>

@@ -569,18 +569,42 @@ a { color: var(--accent-soft); }
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 10;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 1rem);
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .poster-tag {
-  background: rgba(0, 0, 0, 0.72);
-  border-radius: 8px;
-  padding: calc(3px * var(--tv-ui-scale)) calc(9px * var(--tv-ui-scale));
-  font-size: calc(12px * var(--tv-ui-scale));
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  padding: calc(3px * var(--tv-ui-scale)) calc(7px * var(--tv-ui-scale));
+  font-size: calc(10px * var(--tv-ui-scale));
   font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.poster-tag-kind {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.poster-tag-feature {
+  border-color: rgba(245, 197, 24, 0.28);
+  background: rgba(245, 197, 24, 0.12);
+  color: #f8d977;
 }
 
 .poster-title,
@@ -1180,15 +1204,69 @@ a { color: var(--accent-soft); }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 0;
+  margin-bottom: 12px;
   color: rgba(255, 255, 255, 0.88);
   font-size: calc(15px * var(--tv-ui-scale));
   font-weight: 600;
+  line-height: 1;
+}
+
+.detail-meta-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.35em;
+  line-height: 1;
 }
 
 .detail-meta-dot {
-  opacity: 0.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.35em;
+  margin: 0;
+  padding: 0;
+  opacity: 0.5;
+  font-size: 1.05em;
+  line-height: 1;
+  transform: translateY(-0.05em);
+}
+
+.detail-meta-imdb {
+  gap: 6px;
+}
+
+.detail-imdb-label {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  background: #f5c518;
+  color: #12100a;
+  font-size: 0.72em;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  padding: 0.18em 0.4em 0.08em;
+  line-height: 1;
+}
+
+.detail-imdb-score {
+  color: #f5c518;
+  font-weight: 800;
+}
+
+.detail-meta-age {
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  background: rgba(249, 115, 22, 0.12);
+  color: #fdba74;
+  border-radius: 999px;
+  padding: 0.2em 0.65em 0.12em;
+  font-weight: 700;
+}
+
+.chip-imdb-score {
+  color: #f5c518;
+  font-weight: 800;
 }
 
 .detail-genres {

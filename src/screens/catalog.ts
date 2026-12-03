@@ -187,7 +187,7 @@ async function fetchCategoryItems(route: RouteState): Promise<{
     route.catalog ||
     preset?.catalog ||
     (kind === "series" ? "series" : kind === "movie" ? "movies" : undefined);
-  const title = route.title || preset?.title || "دسته‌بندی";
+  const title = route.title || preset?.title || "ژانر";
   const minRating = route.minRating;
 
   const filter = {
@@ -296,7 +296,7 @@ export async function renderCatalogScreen(
 export async function renderCategoryScreen(route: RouteState): Promise<string> {
   const categoryId = route.categoryId || "";
   if (!categoryId) {
-    return `<div class="state-box"><h1>دسته‌بندی</h1><p class="error">دسته پیدا نشد.</p>
+    return `<div class="state-box"><h1>ژانر</h1><p class="error">ژانر پیدا نشد.</p>
       <button type="button" class="btn" data-tv-focusable data-tv-zone="chrome" data-tv-row="catalog-back" data-nav="#/home">بازگشت</button></div>`;
   }
 

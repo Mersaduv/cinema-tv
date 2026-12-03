@@ -18,6 +18,43 @@ export type HeroCardMeta = {
 let heroRaf = 0;
 let pendingMeta: HeroCardMeta | null = null;
 
+function audioLabel(meta: HeroCardMeta): string {
+  const fromMeta = (meta.audio || "").trim();
+  if (fromMeta && fromMeta !== "—") return fromMeta;
+  return [meta.dubbed ? "دوبله فارسی" : "", meta.subtitle ? "زیرنویس" : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function genreLabel(meta: HeroCardMeta): string {
+  const value = (meta.genres || "").trim();
+  return value && value !== "—" ? value : "";
+}
+
+function panelsHtml(meta: HeroCardMeta): string {
+  const genres = genreLabel(meta);
+  const audio = audioLabel(meta);
+  const panels = [
+    genres
+      ? `<div class="info-panel" data-hero-genres-panel>
+            <div class="info-label">ژانر</div>
+            <div class="info-value" data-hero-genres>${escapeHtml(genres)}</div>
+          </div>`
+      : "",
+    audio
+      ? `<div class="info-panel" data-hero-audio-panel>
+            <div class="info-label">زبان‌های صوتی</div>
+            <div class="info-value" data-hero-audio>${escapeHtml(audio)}</div>
+          </div>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+  return panels
+    ? `<div class="tv-hero-panels" data-hero-panels>${panels}</div>`
+    : `<div class="tv-hero-panels" data-hero-panels hidden></div>`;
+}
+
 export function emptyHeroHtml(): string {
   return `
     <section class="tv-hero" id="tv-hero" aria-live="polite">
@@ -26,16 +63,7 @@ export function emptyHeroHtml(): string {
         <p class="eyebrow">Cinema</p>
         <h1 class="tv-hero-title" data-hero-title>یک عنوان را انتخاب کنید</h1>
         <div class="tv-hero-chips" data-hero-chips></div>
-        <div class="tv-hero-panels" data-hero-panels>
-          <div class="info-panel">
-            <div class="info-label">دسته‌بندی</div>
-            <div class="info-value" data-hero-genres>—</div>
-          </div>
-          <div class="info-panel">
-            <div class="info-label">زبان‌های صوتی</div>
-            <div class="info-value" data-hero-audio>—</div>
-          </div>
-        </div>
+        <div class="tv-hero-panels" data-hero-panels hidden></div>
         <p class="muted" data-hero-hint>با ریموت یا کلیدهای جهت‌دار روی کارت‌ها حرکت کنید.</p>
       </div>
     </section>
@@ -47,25 +75,20 @@ export function renderHeroFromMeta(meta: HeroCardMeta): string {
   const kindLabel = meta.kind === "series" ? "سریال" : "فیلم";
   const rating =
     meta.rating !== undefined && meta.rating !== null && meta.rating !== ""
-      ? `${toFa(String(meta.rating))} IMDb`
+      ? `<span class="chip ghost"><span class="chip-imdb-score">${toFa(String(meta.rating))}</span> IMDb</span>`
       : "";
   const year = meta.year ? toFa(String(meta.year)) : "";
+  const age = formatAgePlus(meta.age);
   const chips = [
     `<span class="chip">${kindLabel}</span>`,
-    rating ? `<span class="chip ghost">${rating}</span>` : "",
+    rating,
     year ? `<span class="chip ghost">${year}</span>` : "",
-    meta.age ? `<span class="chip ghost">${escapeHtml(meta.age)}</span>` : "",
+    age ? `<span class="chip ghost">${escapeHtml(age)}</span>` : "",
     meta.duration ? `<span class="chip ghost">${escapeHtml(meta.duration)}</span>` : "",
   ]
     .filter(Boolean)
     .join("");
 
-  const audio =
-    meta.audio ||
-    [meta.dubbed ? "دوبله فارسی" : "", meta.subtitle ? "زیرنویس" : ""]
-      .filter(Boolean)
-      .join(" · ") ||
-    "—";
   const poster = mediaUrl(meta.poster || "");
   const backdrop = mediaUrl(meta.backdrop || meta.poster || "");
 
@@ -81,16 +104,7 @@ export function renderHeroFromMeta(meta: HeroCardMeta): string {
       <div class="tv-hero-copy">
         <h1 class="tv-hero-title" data-hero-title>${escapeHtml(meta.title || "بدون عنوان")}</h1>
         <div class="tv-hero-chips" data-hero-chips>${chips}</div>
-        <div class="tv-hero-panels" data-hero-panels>
-          <div class="info-panel">
-            <div class="info-label">دسته‌بندی</div>
-            <div class="info-value" data-hero-genres>${escapeHtml(meta.genres || "—")}</div>
-          </div>
-          <div class="info-panel">
-            <div class="info-label">زبان‌های صوتی</div>
-            <div class="info-value" data-hero-audio>${escapeHtml(audio)}</div>
-          </div>
-        </div>
+        ${panelsHtml(meta)}
       </div>
     </section>
   `;
@@ -102,35 +116,30 @@ function paintHero(root: ParentNode, meta: HeroCardMeta): void {
 
   const title = hero.querySelector<HTMLElement>("[data-hero-title]");
   const chips = hero.querySelector<HTMLElement>("[data-hero-chips]");
-  const genres = hero.querySelector<HTMLElement>("[data-hero-genres]");
-  const audioEl = hero.querySelector<HTMLElement>("[data-hero-audio]");
-  const poster = hero.querySelector<HTMLElement>("[data-hero-poster]");
+  const panels = hero.querySelector<HTMLElement>("[data-hero-panels]");
   const hint = hero.querySelector<HTMLElement>("[data-hero-hint]");
+  const poster = hero.querySelector<HTMLElement>("[data-hero-poster]");
 
   if (title) title.textContent = meta.title || "بدون عنوان";
-  if (genres) genres.textContent = meta.genres || "—";
-
-  const audio =
-    meta.audio ||
-    [meta.dubbed ? "دوبله فارسی" : "", meta.subtitle ? "زیرنویس" : ""]
-      .filter(Boolean)
-      .join(" · ") ||
-    "—";
-  if (audioEl) audioEl.textContent = audio;
   if (hint) hint.hidden = true;
+
+  if (panels) {
+    panels.outerHTML = panelsHtml(meta);
+  }
 
   if (chips) {
     const kindLabel = meta.kind === "series" ? "سریال" : "فیلم";
     const rating =
       meta.rating !== undefined && meta.rating !== null && meta.rating !== ""
-        ? `${toFa(String(meta.rating))} IMDb`
+        ? `<span class="chip ghost"><span class="chip-imdb-score">${toFa(String(meta.rating))}</span> IMDb</span>`
         : "";
     const year = meta.year ? toFa(String(meta.year)) : "";
+    const age = formatAgePlus(meta.age);
     chips.innerHTML = [
       `<span class="chip">${kindLabel}</span>`,
-      rating ? `<span class="chip ghost">${rating}</span>` : "",
+      rating,
       year ? `<span class="chip ghost">${year}</span>` : "",
-      meta.age ? `<span class="chip ghost">${escapeHtml(meta.age)}</span>` : "",
+      age ? `<span class="chip ghost">${escapeHtml(age)}</span>` : "",
       meta.duration ? `<span class="chip ghost">${escapeHtml(meta.duration)}</span>` : "",
     ]
       .filter(Boolean)
@@ -179,6 +188,14 @@ export function bindHeroFocus(root: ParentNode): void {
 
   root.addEventListener("focusin", onFocus);
   root.addEventListener("tv-focus", onFocus);
+}
+
+function formatAgePlus(value: string | null | undefined): string {
+  const raw = (value || "").trim();
+  if (!raw || raw === "—") return "";
+  const match = raw.match(/(\d{1,2})\s*\+?/);
+  if (match) return `${match[1]}+`;
+  return raw;
 }
 
 function toFa(value: string): string {
