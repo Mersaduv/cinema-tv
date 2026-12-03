@@ -15,7 +15,15 @@ export {
   isPlayerOpen,
   openPlayerScreen,
 } from "./PlayerScreen";
-export { resumeTimeFor, readProgress, writeProgress } from "./progress";
+export {
+  resumeTimeFor,
+  readProgress,
+  writeProgress,
+  listWatchHistory,
+  clearProgress,
+} from "./progress";
+export type { ProgressRecord, WatchHistoryItem } from "./progress";
+export { openYoutubeTrailer, closeYoutubeTrailer } from "./youtubeTrailer";
 export type {
   AdjacentEpisode,
   AudioTrackOption,

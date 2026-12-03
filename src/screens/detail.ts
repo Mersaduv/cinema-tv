@@ -7,9 +7,11 @@ import {
   fetchMoviePlayback,
   fetchSeriesEpisodePlayback,
   openPlayerScreen,
+  openYoutubeTrailer,
   sourceFromDirectUrl,
 } from "../player";
 import { navigate } from "../lib/router";
+import { extractYoutubeVideoId, isDirectVideoTrailer } from "../lib/youtube";
 import { renderPosterCard, renderRail, type CatalogCard } from "../ui/cards";
 import { icons } from "../ui/icons";
 
@@ -955,9 +957,23 @@ export function bindDetailScreen(root: HTMLElement): void {
           toast("تریلر موجود نیست");
           return;
         }
-        void launchPlayer(modalHost, sourceFromDirectUrl(`تریلر — ${title}`, trailer, "trailer")).catch(
-          (error) => toast(error instanceof Error ? error.message : "خطای پخش"),
-        );
+        const ytId = extractYoutubeVideoId(trailer);
+        if (ytId) {
+          openYoutubeTrailer({
+            host: modalHost,
+            title: `تریلر — ${title}`,
+            videoId: ytId,
+          });
+          return;
+        }
+        if (!isDirectVideoTrailer(trailer)) {
+          toast("این تریلر قابل پخش نیست");
+          return;
+        }
+        void launchPlayer(
+          modalHost,
+          sourceFromDirectUrl(`تریلر — ${title}`, trailer, "trailer"),
+        ).catch((error) => toast(error instanceof Error ? error.message : "خطای پخش"));
         return;
       }
       if (action === "info") {

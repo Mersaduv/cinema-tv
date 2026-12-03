@@ -65,6 +65,11 @@ let activeClose: (() => void) | null = null;
 
 export function closePlayerScreen(): void {
   activeClose?.();
+  // Also dismiss YouTube trailer overlay if open (avoids circular import).
+  const ytClose = document.querySelector<HTMLElement>(
+    '[data-tv-youtube-trailer] [data-youtube-action="close"]',
+  );
+  ytClose?.click();
 }
 
 type SettingsView = "root" | "quality" | "audio" | "subtitle" | "speed";

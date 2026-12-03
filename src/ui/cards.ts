@@ -113,12 +113,12 @@ export function renderPosterCard(
       ? `#/movie/${encodeURIComponent(slug)}`
       : `#/series-detail/${encodeURIComponent(slug)}`;
   const poster = meta.poster || "";
-  // Match cinema-front CatalogPosterCard: feature badges first, then kind.
+  // Same frosted badge style for dubbed / subtitle / kind.
   const tags = [
-    meta.dubbed ? { label: "دوبله فارسی", tone: "feature" } : null,
-    meta.subtitle ? { label: "زیرنویس", tone: "feature" } : null,
-    { label: meta.kind === "movie" ? "فیلم" : "سریال", tone: "kind" },
-  ].filter((tag): tag is { label: string; tone: string } => Boolean(tag));
+    meta.dubbed ? "دوبله فارسی" : "",
+    meta.subtitle ? "زیرنویس" : "",
+    meta.kind === "movie" ? "فیلم" : "سریال",
+  ].filter(Boolean);
 
   return `
     <button
@@ -140,12 +140,7 @@ export function renderPosterCard(
             : ""
         }
         <div class="poster-tags" data-tv-poster-badge>
-          ${tags
-            .map(
-              (t) =>
-                `<span class="poster-tag poster-tag-${t.tone}">${escapeHtml(t.label)}</span>`,
-            )
-            .join("")}
+          ${tags.map((t) => `<span class="poster-tag">${escapeHtml(t)}</span>`).join("")}
         </div>
       </div>
       <div class="poster-title movie-poster-title"><span class="movie-poster-title-text">${escapeHtml(meta.title || "")}</span></div>

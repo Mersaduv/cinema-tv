@@ -55,6 +55,9 @@ export class TvPlayerController {
 
   async load(source: PlaybackSource): Promise<void> {
     if (!this.video) throw new Error("ویدیو آماده نیست");
+    // Flush current session before swapping sources (episode next/prev).
+    this.persistProgress();
+    this.stopProgressLoop();
     this.error = null;
     this.attach?.destroy();
     this.attach = null;
@@ -411,10 +414,11 @@ export class TvPlayerController {
 
   private startProgressLoop(): void {
     this.stopProgressLoop();
+    // Persist every ~3s while playing so history appears after a few seconds.
     this.progressTimer = window.setInterval(() => {
       if (!this.video || this.video.paused) return;
       this.persistProgress();
-    }, 8000);
+    }, 3000);
   }
 
   private stopProgressLoop(): void {
@@ -433,6 +437,10 @@ export class TvPlayerController {
         (mediaError?.code ? `خطای رسانه (${mediaError.code})` : "خطای پخش ویدیو");
       this.emit();
     };
+    const onPause = () => {
+      this.persistProgress();
+      this.emit();
+    };
     const onEnded = () => {
       this.persistProgress();
       this.dubSync.suspend();
@@ -442,7 +450,6 @@ export class TvPlayerController {
     const onSeeked = () => this.dubSync.hardResync();
     const events: Array<keyof HTMLMediaElementEventMap> = [
       "play",
-      "pause",
       "timeupdate",
       "durationchange",
       "volumechange",
@@ -452,11 +459,13 @@ export class TvPlayerController {
       "ratechange",
     ];
     for (const name of events) video.addEventListener(name, onAny);
+    video.addEventListener("pause", onPause);
     video.addEventListener("error", onError);
     video.addEventListener("ended", onEnded);
     video.addEventListener("seeked", onSeeked);
     this.unbindMedia = () => {
       for (const name of events) video.removeEventListener(name, onAny);
+      video.removeEventListener("pause", onPause);
       video.removeEventListener("error", onError);
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("seeked", onSeeked);
