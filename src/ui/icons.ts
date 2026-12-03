@@ -23,6 +23,8 @@ export const icons = {
   like: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M14.2 4.2 15 8h4.4a1.6 1.6 0 0 1 1.6 1.9l-1.5 8A2 2 0 0 1 17.5 20H10V9.2L14.2 4.2ZM8 9v11H4.8A1.8 1.8 0 0 1 3 18.2V10.8A1.8 1.8 0 0 1 4.8 9H8Z"/></svg>`,
   dislike: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9.8 19.8 9 16H4.6a1.6 1.6 0 0 1-1.6-1.9l1.5-8A2 2 0 0 1 6.5 4H14v10.8L9.8 19.8ZM16 15V4h3.2A1.8 1.8 0 0 1 21 5.8v7.4A1.8 1.8 0 0 1 19.2 15H16Z"/></svg>`,
   back: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M14.7 5.3 8.5 12l6.2 6.7 1.5-1.4L11.4 12l4.8-5.3-1.5-1.4Z"/></svg>`,
+  /** Phone-keyboard style backspace (delete last character). */
+  backspace: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M22 5H9.2L2.5 12 9.2 19H22V5Zm-3.2 3.1 1.4 1.4-2.5 2.5 2.5 2.5-1.4 1.4-2.5-2.5-2.5 2.5-1.4-1.4 2.5-2.5-2.5-2.5 1.4-1.4 2.5 2.5 2.5-2.5Z"/></svg>`,
   chevronDown: `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M6.3 9.3 12 15l5.7-5.7 1.4 1.4L12 17.8 4.9 10.7l1.4-1.4Z"/></svg>`,
   chevronUp: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.3 14.7 12 9l5.7 5.7 1.4-1.4L12 6.2 4.9 13.3l1.4 1.4Z"/></svg>`,
   pageDown: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.3 9.3 12 15l5.7-5.7 1.4 1.4L12 17.8 4.9 10.7l1.4-1.4Z"/></svg>`,

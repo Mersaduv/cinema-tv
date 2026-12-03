@@ -7,7 +7,14 @@ export type CatalogCard = {
   name?: string;
   slug?: string;
   poster_url?: string | null;
+  poster_blur_url?: string | null;
   poster?: string | null;
+  poster_path?: string | null;
+  poster_image?: {
+    original?: string | null;
+    src?: string | null;
+    url?: string | null;
+  } | null;
   backdrop_url?: string | null;
   kind?: "movie" | "series";
   type?: string;
@@ -26,7 +33,16 @@ export type CatalogCard = {
 };
 
 function posterOf(item: CatalogCard): string {
-  return mediaUrl(item.poster_url || item.poster || "");
+  return mediaUrl(
+    item.poster_url ||
+      item.poster ||
+      item.poster_path ||
+      item.poster_image?.original ||
+      item.poster_image?.src ||
+      item.poster_image?.url ||
+      item.poster_blur_url ||
+      "",
+  );
 }
 
 function genreLine(item: CatalogCard): string {
@@ -97,7 +113,12 @@ export function renderPosterCard(
       data-card='${escapeAttr(JSON.stringify(meta))}'
       title="${escapeAttr(meta.title || "")}"
     >
-      <div class="poster-thumb" style="${poster ? `background-image:url('${cssUrl(poster)}')` : ""}">
+      <div class="poster-thumb"${poster ? ` style="background-image:url('${cssUrl(poster)}')"` : ""}>
+        ${
+          poster
+            ? `<img class="poster-thumb-img" src="${escapeAttr(poster)}" alt="" loading="lazy" decoding="async" draggable="false" />`
+            : ""
+        }
         <div class="poster-tags">${tags.map((t) => `<span class="poster-tag">${t}</span>`).join("")}</div>
       </div>
       <div class="poster-title movie-poster-title"><span class="movie-poster-title-text">${escapeHtml(meta.title || "")}</span></div>

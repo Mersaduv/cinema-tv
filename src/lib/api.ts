@@ -40,10 +40,17 @@ export async function apiGet<T>(
       data: (json.data ?? json) as T,
     };
   } catch (error) {
+    const aborted =
+      (error instanceof DOMException && error.name === "AbortError") ||
+      (error instanceof Error && error.name === "AbortError");
     return {
       ok: false,
       status: 0,
-      message: error instanceof Error ? error.message : "Network error",
+      message: aborted
+        ? "aborted"
+        : error instanceof Error
+          ? error.message
+          : "Network error",
     };
   }
 }

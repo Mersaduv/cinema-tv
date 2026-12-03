@@ -414,6 +414,17 @@ a { color: var(--accent-soft); }
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
+.poster-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border: 0;
+  pointer-events: none;
+}
+
 /*
  * cqw sizing inside .movie-section — scales with content width / zoom.
  * Densities tuned for TV / tv.movie.af: fewer, larger posters than web catalog.
@@ -749,7 +760,6 @@ a { color: var(--accent-soft); }
 .tv-search-back svg {
   width: 16px;
   height: 16px;
-  transform: scaleX(-1);
 }
 
 /*
@@ -957,10 +967,11 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-keyboard {
+  /* Physical LTR key order (ض…چ) — must not inherit document RTL */
+  direction: ltr;
   display: flex;
   flex-direction: column;
   gap: clamp(4px, 0.7vw, 8px);
-  direction: rtl;
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
@@ -969,6 +980,7 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-kb-row {
+  direction: ltr;
   display: grid;
   grid-template-columns: repeat(var(--kb-cols, 10), minmax(0, 1fr));
   gap: clamp(3px, 0.55vw, 7px);
@@ -977,14 +989,14 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-kb-actions {
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.2fr) minmax(0, 0.9fr) minmax(0, 0.7fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.2fr) minmax(0, 0.9fr) minmax(0, 0.85fr);
 }
 
 .tv-search-key {
   min-width: 0;
   width: 100%;
   min-height: clamp(30px, 3.8vw, 46px);
-  padding: clamp(4px, 0.5vw, 8px) 2px;
+  padding: 0;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
@@ -997,6 +1009,10 @@ a { color: var(--accent-soft); }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 .tv-search-key.is-space {
@@ -1008,14 +1024,15 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-key.is-icon {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tv-search-key.is-icon svg {
-  width: clamp(12px, 1.2vw, 16px);
-  height: clamp(12px, 1.2vw, 16px);
-  transform: scaleX(-1);
+  width: clamp(14px, 1.35vw, 20px);
+  height: clamp(14px, 1.35vw, 20px);
+  transform: none;
 }
 
 .tv-search-back.is-focused,

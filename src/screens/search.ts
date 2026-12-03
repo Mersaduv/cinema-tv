@@ -117,7 +117,7 @@ function renderKeyboard(lang: "fa" | "en"): string {
         <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="lang">${langLabel}</button>
         <button type="button" class="tv-search-key is-space" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="space">فاصله</button>
         <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="clear">پاک</button>
-        <button type="button" class="tv-search-key is-action is-icon" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="backspace" aria-label="حذف" title="حذف">${icons.back}</button>
+        <button type="button" class="tv-search-key is-action is-icon" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="backspace" aria-label="حذف حرف" title="حذف حرف">${icons.backspace}</button>
       </div>
     </div>
   `;
@@ -141,20 +141,20 @@ export function renderSearchScreen(): string {
             <div class="tv-search-filters-actions">
               <button
                 type="button"
-                class="tv-search-back"
-                data-tv-focusable
-                data-tv-zone="search-filters"
-                data-tv-row="search-filters-actions"
-                data-search-action="back"
-              >${icons.back}<span>بازگشت</span></button>
-              <button
-                type="button"
                 class="tv-search-clear-filters"
                 data-tv-focusable
                 data-tv-zone="search-filters"
                 data-tv-row="search-filters-actions"
                 data-search-action="clear-filters"
               >پاک کردن</button>
+              <button
+                type="button"
+                class="tv-search-back"
+                data-tv-focusable
+                data-tv-zone="search-filters"
+                data-tv-row="search-filters-actions"
+                data-search-action="back"
+              >${icons.back}<span>بازگشت</span></button>
             </div>
           </div>
           <div class="tv-search-filter-chips" id="tv-search-filter-chips" role="toolbar" aria-label="فیلترها">
@@ -262,6 +262,7 @@ export function bindSearchScreen(root: ParentNode): void {
   let filterOptions: FilterOptionsPayload | null = null;
   let debounceTimer: number | null = null;
   let requestSeq = 0;
+  let abortCtrl: AbortController | null = null;
 
   const syncChipActive = () => {
     chips.querySelectorAll<HTMLElement>("[data-filter-key]").forEach((btn) => {
@@ -301,92 +302,92 @@ export function bindSearchScreen(root: ParentNode): void {
     invalidateFocusCache();
   };
 
+  const buildCatalogParams = (q: string): string => {
+    const params = new URLSearchParams();
+    params.set("per_page", "24");
+    params.set("page", "1");
+    if (q) params.set("search", q);
+    if (filters.sort) params.set("sort", filters.sort);
+    else if (q) params.set("sort", "popular");
+    if (filters.imdb) params.set("min_rating", filters.imdb);
+    if (filters.years[0]) {
+      params.set("year_from", filters.years[0]);
+      params.set("year_to", filters.years[0]);
+    }
+    if (filters.genres[0]) params.set("genre_names", filters.genres[0]);
+    if (filters.countries[0]) params.set("countries", filters.countries[0]);
+    if (filters.languages[0]) params.set("languages", filters.languages[0]);
+    if (filters.age[0]) params.set("age_rating", filters.age[0]);
+    return params.toString();
+  };
+
   const runSearch = async () => {
     const q = input.value.trim();
     const seq = ++requestSeq;
 
     if (!q && !hasActiveFilters(filters)) {
+      abortCtrl?.abort();
+      abortCtrl = null;
       renderEmpty();
       return;
     }
 
+    abortCtrl?.abort();
+    abortCtrl = new AbortController();
+    const signal = abortCtrl.signal;
+
     results.innerHTML = `<div class="tv-search-empty"><p class="muted">در حال جستجو...</p></div>`;
 
-    let collected: Array<{ item: CatalogCard; kind: "movie" | "series" }> = [];
+    // Same strategy as cinema-front: parallel catalog search with AbortSignal.
+    const qs = buildCatalogParams(q);
+    const [moviesRes, seriesRes] = await Promise.all([
+      apiGet(`/movies?${qs}`, { signal }),
+      apiGet(`/series?${qs}`, { signal }),
+    ]);
+    if (seq !== requestSeq || signal.aborted) return;
 
-    if (q) {
-      const response = await apiGet<{
-        items?: CatalogCard[];
-        movies?: CatalogCard[];
-        series?: CatalogCard[];
-      }>(`/search?q=${encodeURIComponent(q)}&limit=24`);
-      if (seq !== requestSeq) return;
-      if (!response.ok || !response.data) {
-        results.innerHTML = `<div class="tv-search-empty error">${response.message || "خطا در جستجو"}</div>`;
-        return;
-      }
-      const movies = response.data.movies || [];
-      const series = response.data.series || [];
-      const mixed = response.data.items || [];
-      collected = [
-        ...movies.map((item) => ({ item, kind: "movie" as const })),
-        ...series.map((item) => ({ item, kind: "series" as const })),
-        ...mixed.map((item) => ({
-          item,
-          kind: (String(item.kind || item.content_type || "").includes("series")
-            ? "series"
-            : "movie") as "movie" | "series",
-        })),
-      ];
-    } else {
-      const params = new URLSearchParams();
-      params.set("per_page", "24");
-      if (filters.sort) params.set("sort", filters.sort);
-      if (filters.imdb) params.set("min_rating", filters.imdb);
-      if (filters.years[0]) params.set("year", filters.years[0]);
-      if (filters.genres[0]) params.set("genre_names", filters.genres[0]);
-      const qs = params.toString();
-      const [moviesRes, seriesRes] = await Promise.all([
-        apiGet(`/movies?${qs}`),
-        apiGet(`/series?${qs}`),
-      ]);
-      if (seq !== requestSeq) return;
-      collected = [
-        ...extractCatalogItems(moviesRes.ok ? moviesRes.data : undefined).map((item) => ({
-          item,
-          kind: "movie" as const,
-        })),
-        ...extractCatalogItems(seriesRes.ok ? seriesRes.data : undefined).map((item) => ({
-          item,
-          kind: "series" as const,
-        })),
-      ];
+    if (!moviesRes.ok && !seriesRes.ok) {
+      const msg = moviesRes.message || seriesRes.message || "خطا در جستجو";
+      if (msg.toLowerCase().includes("abort")) return;
+      results.innerHTML = `<div class="tv-search-empty error">${msg}</div>`;
+      return;
     }
 
-    const filtered = collected.filter(({ item }) => matchesFilters(item, filters));
+    let collected: Array<{ item: CatalogCard; kind: "movie" | "series" }> = [
+      ...extractCatalogItems(moviesRes.ok ? moviesRes.data : undefined).map((item) => ({
+        item,
+        kind: "movie" as const,
+      })),
+      ...extractCatalogItems(seriesRes.ok ? seriesRes.data : undefined).map((item) => ({
+        item,
+        kind: "series" as const,
+      })),
+    ];
+
+    collected = collected.filter(({ item }) => matchesFilters(item, filters));
     if (filters.sort === "title_asc") {
-      filtered.sort((a, b) =>
+      collected.sort((a, b) =>
         String(a.item.title || a.item.name || "").localeCompare(
           String(b.item.title || b.item.name || ""),
           "fa",
         ),
       );
     } else if (filters.sort === "title_desc") {
-      filtered.sort((a, b) =>
+      collected.sort((a, b) =>
         String(b.item.title || b.item.name || "").localeCompare(
           String(a.item.title || a.item.name || ""),
           "fa",
         ),
       );
     } else if (filters.sort === "top_rated" || filters.imdb) {
-      filtered.sort(
+      collected.sort(
         (a, b) =>
           Number(b.item.rating ?? b.item.filter_rating ?? 0) -
           Number(a.item.rating ?? a.item.filter_rating ?? 0),
       );
     }
 
-    renderResults(filtered);
+    renderResults(collected);
   };
 
   const scheduleSearch = () => {
@@ -394,7 +395,7 @@ export function bindSearchScreen(root: ParentNode): void {
     debounceTimer = window.setTimeout(() => {
       debounceTimer = null;
       void runSearch();
-    }, 280);
+    }, 320);
   };
 
   const setQuery = (next: string, run = true) => {
