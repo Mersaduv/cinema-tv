@@ -134,7 +134,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
             <div class="tv-player-bar-end">
               <button type="button" class="tv-player-textbtn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="prev-ep" data-player-prev hidden>قبلی</button>
               <button type="button" class="tv-player-textbtn is-accent" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="next-ep" data-player-next-ep hidden>قسمت بعد</button>
-              <button type="button" class="tv-player-iconbtn is-settings" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="settings" data-player-settings-btn aria-label="تنظیمات">${icons.settings}</button>
+              <button type="button" class="tv-player-iconbtn is-settings" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="settings" data-player-settings-btn aria-label="تنظیمات">${icons.sliders}</button>
               <button type="button" class="tv-player-iconbtn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="fullscreen" data-player-fullscreen aria-label="تمام‌صفحه">${icons.fullscreen}</button>
             </div>
           </div>

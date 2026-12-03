@@ -1235,9 +1235,10 @@ a { color: var(--accent-soft); }
 }
 
 .detail-action.is-primary {
-  background: var(--danger);
+  background: var(--accent);
   border-color: transparent;
-  box-shadow: 0 12px 28px rgba(225, 29, 72, 0.35);
+  color: var(--accent-foreground);
+  box-shadow: 0 12px 28px rgba(245, 197, 24, 0.32);
 }
 
 .detail-action.is-icon {
@@ -1265,7 +1266,7 @@ a { color: var(--accent-soft); }
 }
 
 .detail-action.is-primary.is-focused {
-  box-shadow: var(--focus-ring), 0 12px 28px rgba(225, 29, 72, 0.35);
+  box-shadow: var(--focus-ring), 0 12px 28px rgba(245, 197, 24, 0.32);
 }
 
 .detail-similar {
@@ -1390,9 +1391,9 @@ a { color: var(--accent-soft); }
 }
 
 .seasons-tab.is-active {
-  background: var(--danger);
-  color: #fff;
-  box-shadow: 0 10px 24px rgba(225, 29, 72, 0.32);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: 0 10px 24px rgba(245, 197, 24, 0.28);
 }
 
 .seasons-tab.is-focused,
@@ -1404,7 +1405,7 @@ a { color: var(--accent-soft); }
 
 .seasons-tab.is-active.is-focused,
 .seasons-tab.is-active:focus-visible {
-  box-shadow: var(--focus-ring), 0 10px 24px rgba(225, 29, 72, 0.32);
+  box-shadow: var(--focus-ring), 0 10px 24px rgba(245, 197, 24, 0.28);
 }
 
 .seasons-ep-grid {
@@ -1956,7 +1957,7 @@ a { color: var(--accent-soft); }
 
 .tv-player-seekbar-progress {
   width: 0%;
-  background: #e11d48;
+  background: var(--accent);
 }
 
 .tv-player-seekbar-thumb {
@@ -1966,7 +1967,7 @@ a { color: var(--accent-soft); }
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #e11d48;
+  background: var(--accent);
   border: 0;
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -1981,7 +1982,7 @@ a { color: var(--accent-soft); }
 
 .tv-player-seekbar.is-focused .tv-player-seekbar-track {
   height: 6px;
-  box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.35);
+  box-shadow: 0 0 0 2px rgba(245, 197, 24, 0.35);
 }
 
 .tv-player-bar {
@@ -2028,8 +2029,8 @@ a { color: var(--accent-soft); }
 .tv-player-iconbtn.is-settings.is-open,
 .tv-player-iconbtn.is-settings.is-focused,
 .tv-player-iconbtn.is-focused {
-  background: #e11d48;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-foreground);
   box-shadow: none;
 }
 
@@ -2095,8 +2096,9 @@ a { color: var(--accent-soft); }
 }
 
 .tv-player-btn.is-primary {
-  background: rgba(225, 29, 72, 0.92);
+  background: var(--accent);
   border-color: transparent;
+  color: var(--accent-foreground);
 }
 
 .tv-player-back.is-focused,
@@ -2108,7 +2110,7 @@ a { color: var(--accent-soft); }
 .tv-player-settings-option.is-focused,
 .tv-player-settings-close.is-focused {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 0 4px #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 0 4px var(--accent);
   z-index: 3;
 }
 
@@ -2304,14 +2306,14 @@ a { color: var(--accent-soft); }
 }
 
 .tv-player-settings-option.is-active {
-  border-color: rgba(225, 29, 72, 0.55);
-  background: rgba(225, 29, 72, 0.14);
+  border-color: rgba(245, 197, 24, 0.55);
+  background: rgba(245, 197, 24, 0.14);
 }
 
 .tv-player-settings-row.is-focused,
 .tv-player-settings-option.is-focused {
-  border-color: rgba(255, 255, 255, 0.88);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--accent);
+  background: rgba(245, 197, 24, 0.08);
 }
 
 .tv-player-next {
