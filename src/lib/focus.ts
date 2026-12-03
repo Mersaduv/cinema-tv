@@ -189,21 +189,32 @@ function scrollFocusedIntoView(el: HTMLElement): void {
   // Detail panels (اطلاعات بیشتر / فصل‌ها / مشابه): keep focused cards fully visible.
   const tvMain = el.closest<HTMLElement>(".tv-main");
   if (tvMain && el.closest(".detail-info-view, .detail-seasons-view, .detail-page")) {
+    const similarRail = el.closest<HTMLElement>(".detail-similar");
     const similarCard = el.closest<HTMLElement>(
       ".detail-similar .poster-card, .detail-similar .movie-rail-slide",
     );
-    const target = similarCard || el;
+    // Prefer bringing the whole similar section into view (title + full posters).
+    const target = similarRail || similarCard || el;
     const elRect = target.getBoundingClientRect();
     const mainRect = tvMain.getBoundingClientRect();
-    // Similar posters are tall (thumb + title) — use a larger bottom pad so they aren't cut.
-    const padTop = similarCard ? 20 : 24;
-    const padBottom = similarCard ? 56 : 24;
+    const padTop = similarRail || similarCard ? 16 : 24;
+    const padBottom = similarRail || similarCard ? 72 : 24;
     if (elRect.bottom > mainRect.bottom - padBottom) {
       tvMain.scrollTop += elRect.bottom - mainRect.bottom + padBottom;
     }
     const after = target.getBoundingClientRect();
     if (after.top < mainRect.top + padTop) {
       tvMain.scrollTop += after.top - mainRect.top - padTop;
+    }
+    // Second pass: ensure the focused poster itself isn't clipped after section scroll.
+    if (similarCard && similarCard !== target) {
+      const cardRect = similarCard.getBoundingClientRect();
+      if (cardRect.bottom > mainRect.bottom - 48) {
+        tvMain.scrollTop += cardRect.bottom - mainRect.bottom + 48;
+      }
+      if (cardRect.top < mainRect.top + 12) {
+        tvMain.scrollTop += cardRect.top - mainRect.top - 12;
+      }
     }
     return;
   }
