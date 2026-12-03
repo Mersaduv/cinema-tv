@@ -672,9 +672,25 @@ function resolveMove(
     return null;
   }
 
-  // Catalog chrome (back + page up/down on physical left)
+  // Catalog chrome (back + category page up/down on physical left)
   if (zone === "chrome") {
+    const pagerRow = from.el.getAttribute("data-tv-row") || from.row || "";
+    const onCategoryPager = pagerRow === "catalog-pager";
+    const pagerPeers = sameZone.filter(
+      (i) => (i.el.getAttribute("data-tv-row") || i.row) === "catalog-pager",
+    );
+
     if (direction === "up" || direction === "down") {
+      // Pager buttons: strict vertical step between the two circles only.
+      if (onCategoryPager && pagerPeers.length) {
+        const byY = [...pagerPeers].sort((a, b) => a.y - b.y || a.index - b.index);
+        const at = byY.findIndex((i) => i.el === from.el);
+        if (at >= 0) {
+          const next = byY[at + (direction === "down" ? 1 : -1)];
+          if (next) return next;
+        }
+        return null;
+      }
       return (
         stepVerticalInZone(sameZone, from, direction) ||
         spatialInZone(sameZone, from, direction)
@@ -682,6 +698,15 @@ function resolveMove(
     }
     if (direction === "left") {
       return spatialInZone(sameZone, from, direction);
+    }
+    // Right from pager / back → land on the poster grid (rails), not search.
+    if (rails.length) {
+      // Prefer the card the category pager last stepped from / focused.
+      const anchored = rails.find((i) => i.el.hasAttribute("data-category-anchor"));
+      if (anchored) return anchored;
+      const focusedRail = rails.find((i) => i.el.classList.contains("is-focused"));
+      if (focusedRail) return focusedRail;
+      return pickClosestY(rails, from.y) || rails[0]!;
     }
     if (searchMain.length) {
       return pickClosestY(searchMain, from.y) || searchMain[0]!;

@@ -1,5 +1,5 @@
 import { apiGet } from "../lib/api";
-import { focusElement, invalidateFocusCache } from "../lib/focus";
+import { focusElement } from "../lib/focus";
 import {
   extractCatalogItems,
   fetchGenreRails,
@@ -323,8 +323,10 @@ export async function renderCategoryScreen(route: RouteState): Promise<string> {
                     ? "series"
                     : "movie"
                   : fallbackKind;
+              // One shared row id → focus engine steps by visual Y bands (real columns),
+              // not by a hard-coded 4-column index that skips rows on TV layouts.
               return renderPosterCard(item, itemKind, {
-                row: `${categoryId}-${Math.floor(index / 4)}`,
+                row: `category-${categoryId}`,
                 autofocus: index === 0,
               });
             })
@@ -360,66 +362,123 @@ export function bindCatalogScreen(root: HTMLElement): void {
   bindCatalogChrome(root, page);
 }
 
-function bindCatalogChrome(root: HTMLElement, page: HTMLElement): void {
+function bindCatalogChrome(_root: HTMLElement, page: HTMLElement): void {
   const isCategoryList = page.hasAttribute("data-category-list");
+  let lastGridCard: HTMLElement | null = null;
+  /** Blocks duplicate OK/Enter/Space/virtual-remote clicks that would skip a row. */
+  let stepLock = false;
 
-  const scrollCategoryByPage = (dir: "up" | "down") => {
-    const scroller =
-      root.querySelector<HTMLElement>("#tv-main") ||
-      document.querySelector<HTMLElement>("#tv-main") ||
-      document.documentElement;
-    const viewH = scroller.clientHeight || window.innerHeight;
-    const amount = Math.max(280, Math.floor(viewH * 0.7));
-    const delta = dir === "down" ? amount : -amount;
-    const before = scroller.scrollTop;
-    scroller.scrollTop = Math.max(
-      0,
-      Math.min(
-        scroller.scrollHeight - scroller.clientHeight,
-        before + delta,
-      ),
+  const gridCards = () =>
+    Array.from(page.querySelectorAll<HTMLElement>(".poster-card[data-tv-focusable]")).filter(
+      (el) => el.isConnected && !el.hidden,
     );
 
-    // If still stuck (layout race), retry on next frame.
-    if (scroller.scrollTop === before && delta !== 0) {
-      window.requestAnimationFrame(() => {
-        scroller.scrollTop = Math.max(
-          0,
-          Math.min(scroller.scrollHeight - scroller.clientHeight, before + delta),
-        );
-      });
+  /** Visual-row band ≈ half a poster height so one CSS grid row = one step. */
+  const rowBandPx = (cards: HTMLElement[]) => {
+    let minH = Number.POSITIVE_INFINITY;
+    for (const card of cards) {
+      const h = card.getBoundingClientRect().height;
+      if (h > 0) minH = Math.min(minH, h);
+    }
+    if (!Number.isFinite(minH)) return 56;
+    return Math.max(48, Math.round(minH * 0.4));
+  };
+
+  /** Group posters into visual rows (same Y band), physical left→right within each row. */
+  const rowsOf = (cards: HTMLElement[]) => {
+    const band = rowBandPx(cards);
+    const sorted = [...cards].sort((a, b) => {
+      const ar = a.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      if (Math.abs(ar.top - br.top) > band) return ar.top - br.top;
+      return ar.left - br.left;
+    });
+    const rows: HTMLElement[][] = [];
+    for (const card of sorted) {
+      const top = card.getBoundingClientRect().top;
+      const last = rows[rows.length - 1];
+      if (last && Math.abs(last[0]!.getBoundingClientRect().top - top) <= band) {
+        last.push(card);
+      } else {
+        rows.push([card]);
+      }
+    }
+    return rows;
+  };
+
+  const rememberCard = (el: HTMLElement | null) => {
+    if (el && page.contains(el) && el.matches(".poster-card[data-tv-focusable]")) {
+      if (lastGridCard && lastGridCard !== el) {
+        lastGridCard.removeAttribute("data-category-anchor");
+      }
+      lastGridCard = el;
+      el.setAttribute("data-category-anchor", "1");
+    }
+  };
+
+  /**
+   * Category pager: move exactly ONE visual grid row from the last/current card.
+   * Works for TV remote OK, virtual remote select, and keyboard Enter/Space.
+   */
+  const stepCategoryRow = (dir: "up" | "down", pagerBtn: HTMLElement) => {
+    const cards = gridCards();
+    if (!cards.length) return;
+
+    // Prefer last remembered poster when focus is on the pager itself.
+    const active = document.activeElement as HTMLElement | null;
+    const activeCard =
+      active && page.contains(active) && active.matches(".poster-card[data-tv-focusable]")
+        ? active
+        : null;
+    const anchor =
+      activeCard ||
+      (lastGridCard && lastGridCard.isConnected ? lastGridCard : null) ||
+      cards[0]!;
+
+    const rows = rowsOf(cards);
+    let rowIndex = rows.findIndex((row) => row.includes(anchor));
+    if (rowIndex < 0) rowIndex = 0;
+    const colIndex = Math.max(0, rows[rowIndex]!.indexOf(anchor));
+
+    const nextRowIndex = dir === "down" ? rowIndex + 1 : rowIndex - 1;
+    if (nextRowIndex < 0 || nextRowIndex >= rows.length) {
+      // Edge: keep focus on pager so another OK does nothing harmful.
+      rememberCard(anchor);
+      focusElement(pagerBtn);
+      return;
     }
 
-    invalidateFocusCache();
-    window.requestAnimationFrame(() => {
-      const cards = Array.from(
-        page.querySelectorAll<HTMLElement>(".poster-card[data-tv-focusable]"),
-      ).filter((card) => {
-        const r = card.getBoundingClientRect();
-        return r.bottom > 80 && r.top < window.innerHeight - 40;
-      });
-      if (!cards.length) return;
-      const mid = window.innerHeight * 0.45;
-      let best = cards[0]!;
-      let bestDist = Number.POSITIVE_INFINITY;
-      for (const card of cards) {
-        const d = Math.abs(card.getBoundingClientRect().top - mid);
-        if (d < bestDist) {
-          bestDist = d;
-          best = card;
-        }
-      }
-      focusElement(best);
-    });
+    const nextRow = rows[nextRowIndex]!;
+    const target = nextRow[Math.min(colIndex, nextRow.length - 1)] || nextRow[0]!;
+    rememberCard(target);
+    // Land focus on the card so the ring follows the exact place we stepped from.
+    focusElement(target);
   };
 
   if (isCategoryList) {
+    page.addEventListener(
+      "focusin",
+      (event) => {
+        rememberCard(event.target as HTMLElement | null);
+      },
+      true,
+    );
+
     page.querySelectorAll<HTMLElement>("[data-catalog-scroll]").forEach((btn) => {
       btn.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
+        if (stepLock) return;
+        stepLock = true;
         const dir = btn.getAttribute("data-catalog-scroll") === "up" ? "up" : "down";
-        scrollCategoryByPage(dir);
+        try {
+          stepCategoryRow(dir, btn);
+        } finally {
+          window.setTimeout(() => {
+            stepLock = false;
+          }, 200);
+        }
       });
     });
   }
