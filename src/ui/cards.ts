@@ -139,8 +139,10 @@ export function renderRail(
 
   const row = rowId || title;
 
+  // Do NOT add rails-slide here — that fixed-height class is only for
+  // home immersive Y-slider (progressiveRails). Detail/similar rails must size to content.
   return `
-    <section class="rail rails-slide" data-rail="${escapeAttr(row)}">
+    <section class="rail" data-rail="${escapeAttr(row)}">
       <div class="rail-head">
         <h2 class="rail-title">${escapeHtml(title)}</h2>
       </div>
