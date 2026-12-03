@@ -494,21 +494,107 @@ function resolveMove(
 
   // Modal + fullscreen TV player: trap focus until closed.
   if (zone === "modal" || zone === "player") {
+    const row = from.row || from.el.getAttribute("data-tv-row") || "";
+    const settingsRows = sameZone.filter((i) => {
+      const r = i.row || i.el.getAttribute("data-tv-row") || "";
+      return r === "player-settings" || r === "player-settings-sub" || r === "player-settings-head";
+    });
+    const inSettings = row.startsWith("player-settings");
+    const controls = sameZone.filter(
+      (i) => (i.row || i.el.getAttribute("data-tv-row") || "") === "player-controls",
+    );
+    const seek = sameZone.filter(
+      (i) => (i.row || i.el.getAttribute("data-tv-row") || "") === "player-seek",
+    );
+    const top = sameZone.filter(
+      (i) => (i.row || i.el.getAttribute("data-tv-row") || "") === "player-top",
+    );
+    const center = sameZone.filter(
+      (i) => (i.row || i.el.getAttribute("data-tv-row") || "") === "player-center",
+    );
+    const next = sameZone.filter(
+      (i) => (i.row || i.el.getAttribute("data-tv-row") || "") === "player-next",
+    );
+
+    // Settings panel: vertical list only; Left opens/backs via PlayerScreen key handlers.
+    if (inSettings && settingsRows.length) {
+      const ordered = [...settingsRows].sort((a, b) => a.y - b.y || a.index - b.index);
+      const at = ordered.findIndex((i) => i.el === from.el);
+      if (direction === "up") {
+        if (at > 0) return ordered[at - 1]!;
+        return ordered[0] || null;
+      }
+      if (direction === "down") {
+        if (at >= 0 && at < ordered.length - 1) return ordered[at + 1]!;
+        // Leave settings downward onto the gear / control row.
+        const gear =
+          controls.find((c) => c.el.hasAttribute("data-player-settings-btn")) ||
+          pickClosestX(controls, from.x);
+        return gear || null;
+      }
+      if (direction === "left" || direction === "right") {
+        // Keep focus inside the settings column (no accidental jump to fullscreen).
+        return null;
+      }
+    }
+
     if (direction === "up" || direction === "down") {
+      if (row === "player-controls" && direction === "up") {
+        if (settingsRows.length) {
+          return (
+            pickClosestY(settingsRows, from.y) || settingsRows[settingsRows.length - 1]!
+          );
+        }
+        if (seek.length) return seek[0]!;
+        if (center.length) return center[0]!;
+        if (top.length) return top[0]!;
+      }
+      if (row === "player-seek" && direction === "up") {
+        if (center.length) return center[0]!;
+        if (top.length) return top[0]!;
+      }
+      if (row === "player-seek" && direction === "down") {
+        return pickClosestX(controls, from.x) || controls[0] || null;
+      }
+      if (row === "player-top" && direction === "down") {
+        if (center.length) return center[0]!;
+        if (seek.length) return seek[0]!;
+        return pickClosestX(controls, from.x) || controls[0] || null;
+      }
+      if (row === "player-center" && direction === "down") {
+        if (seek.length) return seek[0]!;
+        return pickClosestX(controls, from.x) || controls[0] || null;
+      }
+      if (row === "player-center" && direction === "up") {
+        return top[0] || null;
+      }
+      if (row === "player-next") {
+        const within = stepVerticalInZone(next, from, direction);
+        if (within) return within;
+        if (direction === "down") return pickClosestX(controls, from.x) || controls[0] || null;
+        if (direction === "up") return seek[0] || top[0] || null;
+      }
       return (
         stepVerticalInZone(sameZone, from, direction) ||
         spatialInZone(sameZone, from, direction)
       );
     }
-    const peers = linePeers(sameZone, from);
-    const at = peers.findIndex((p) => p.el === from.el);
+
+    // Horizontal: stay on the same visual control row (physical left/right).
+    const pool =
+      row === "player-controls"
+        ? controls
+        : row === "player-next"
+          ? next
+          : linePeers(sameZone, from);
+    const visual = [...pool].sort((a, b) => a.x - b.x || a.index - b.index);
+    const at = visual.findIndex((p) => p.el === from.el);
     if (at >= 0) {
-      // Modal action row is LTR-ish in DOM but TV is RTL remote — step by visual X.
       const step = direction === "right" ? 1 : -1;
-      const along = peers[at + step];
+      const along = visual[at + step];
       if (along) return along;
     }
-    return spatialInZone(sameZone, from, direction);
+    return null;
   }
 
   // Detail back button (top-left): stays put; Down lands on first detail control.

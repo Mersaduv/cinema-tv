@@ -113,10 +113,9 @@ function renderKeyboard(lang: "fa" | "en"): string {
         </div>`,
         )
         .join("")}
-      <div class="tv-search-kb-row tv-search-kb-actions" style="--kb-cols:4" data-tv-row="search-kb-actions">
+      <div class="tv-search-kb-row tv-search-kb-actions" style="--kb-cols:3" data-tv-row="search-kb-actions">
         <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="lang">${langLabel}</button>
         <button type="button" class="tv-search-key is-space" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="space">فاصله</button>
-        <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="clear">پاک</button>
         <button type="button" class="tv-search-key is-action is-icon" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="backspace" aria-label="حذف حرف" title="حذف حرف">${icons.backspace}</button>
       </div>
     </div>
@@ -135,7 +134,7 @@ export function renderSearchScreen(): string {
   return `
     <div class="tv-search-page" data-tv-search-page>
       <div class="tv-search-layout">
-        <section class="tv-search-main" aria-label="نتایج و فیلترها">
+        <section class="tv-search-main movie-section" aria-label="نتایج و فیلترها">
           <div class="tv-search-filters-head">
             <h2 class="tv-search-section-title">فیلترها</h2>
             <div class="tv-search-filters-actions">
@@ -313,7 +312,7 @@ export function bindSearchScreen(root: ParentNode): void {
   const ensureGrid = (): HTMLElement => {
     let grid = results.querySelector<HTMLElement>(".tv-search-grid");
     if (!grid) {
-      results.innerHTML = `<div class="tv-search-grid poster-grid"></div><div class="tv-search-load-more" hidden>در حال بارگذاری...</div>`;
+      results.innerHTML = `<div class="tv-search-grid poster-grid catalog-poster-grid"></div><div class="tv-search-load-more" hidden>در حال بارگذاری...</div>`;
       grid = results.querySelector<HTMLElement>(".tv-search-grid")!;
     }
     return grid;
@@ -700,11 +699,6 @@ export function bindSearchScreen(root: ParentNode): void {
     const kbAction = target.getAttribute("data-kb-action");
     if (kbAction === "space") {
       setQuery(`${input.value} `);
-      return;
-    }
-    if (kbAction === "clear") {
-      setQuery("");
-      renderEmpty();
       return;
     }
     if (kbAction === "backspace") {

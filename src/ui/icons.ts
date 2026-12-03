@@ -25,6 +25,10 @@ export const icons = {
   back: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M14.7 5.3 8.5 12l6.2 6.7 1.5-1.4L11.4 12l4.8-5.3-1.5-1.4Z"/></svg>`,
   /** Phone-keyboard style backspace (delete last character). */
   backspace: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M22 5H9.2L2.5 12 9.2 19H22V5Zm-3.2 3.1 1.4 1.4-2.5 2.5 2.5 2.5-1.4 1.4-2.5-2.5-2.5 2.5-1.4-1.4 2.5-2.5-2.5-2.5 1.4-1.4 2.5 2.5 2.5-2.5Z"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4 6.4 5Z"/></svg>`,
+  fullscreen: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 4h6v2H6v4H4V4Zm10 0h6v6h-2V6h-4V4ZM4 14h2v4h4v2H4v-6Zm14 0h2v6h-6v-2h4v-4Z"/></svg>`,
+  fullscreenExit: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9 4v2H7v2H5V4h4Zm10 0v4h-2V6h-2V4h4ZM7 16h2v4H5v-4h2Zm12 0v4h-4v-2h2v-2h2Z"/></svg>`,
+  chevronLeft: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M14.7 5.3 8.5 12l6.2 6.7 1.5-1.4L11.4 12l4.8-5.3-1.5-1.4Z"/></svg>`,
   chevronDown: `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M6.3 9.3 12 15l5.7-5.7 1.4 1.4L12 17.8 4.9 10.7l1.4-1.4Z"/></svg>`,
   chevronUp: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.3 14.7 12 9l5.7 5.7 1.4-1.4L12 6.2 4.9 13.3l1.4 1.4Z"/></svg>`,
   pageDown: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.3 9.3 12 15l5.7-5.7 1.4 1.4L12 17.8 4.9 10.7l1.4-1.4Z"/></svg>`,

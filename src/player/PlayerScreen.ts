@@ -19,19 +19,40 @@ function esc(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function toFa(value: string): string {
-  return value.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)] ?? d);
-}
-
 function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "۰:۰۰";
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
   const total = Math.floor(seconds);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
   const pad = (n: number) => String(n).padStart(2, "0");
-  if (h > 0) return toFa(`${h}:${pad(m)}:${pad(s)}`);
-  return toFa(`${m}:${pad(s)}`);
+  if (h > 0) return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return `${pad(m)}:${pad(s)}`;
+}
+
+function qualitySummary(snap: PlayerSnapshot): string {
+  if (snap.selectedQuality < 0) {
+    const hint =
+      snap.levels.find((l) => l.height && l.height >= 1080)?.label ||
+      snap.levels.find((l) => l.height && l.height >= 720)?.label ||
+      snap.levels[0]?.label;
+    return hint ? `(${hint}) خودکار` : "خودکار";
+  }
+  return snap.levels.find((l) => l.id === snap.selectedQuality)?.label || "کیفیت";
+}
+
+function audioSummary(snap: PlayerSnapshot): string {
+  return snap.audioOptions.find((a) => a.id === snap.selectedAudio)?.label || "زبان اصلی";
+}
+
+function subtitleSummary(snap: PlayerSnapshot): string {
+  if (!snap.subtitleEnabled || snap.selectedSubtitle < 0) return "خاموش";
+  return snap.subtitleOptions.find((s) => s.index === snap.selectedSubtitle)?.label || "روشن";
+}
+
+function speedSummary(snap: PlayerSnapshot): string {
+  const rate = snap.playbackRate === 1 ? "1" : String(snap.playbackRate);
+  return `${rate}x`;
 }
 
 export type OpenPlayerOptions = {
@@ -46,7 +67,9 @@ export function closePlayerScreen(): void {
   activeClose?.();
 }
 
-type MenuKind = "quality" | "audio" | "subtitle" | "speed" | null;
+type SettingsView = "root" | "quality" | "audio" | "subtitle" | "speed";
+
+const SPEED_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void> {
   closePlayerScreen();
@@ -56,7 +79,6 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const overlay = document.createElement("div");
   overlay.className = "player-overlay modal-overlay tv-player-overlay";
   overlay.setAttribute("data-tv-player", "1");
-  // Root is LTR like cinema-front PlayerShell — Persian labels stay readable.
   overlay.innerHTML = `
     <div class="tv-player" dir="ltr" role="dialog" aria-modal="true" aria-label="پخش‌کننده">
       <video class="tv-player-video" playsinline webkit-playsinline crossorigin="anonymous"></video>
@@ -70,13 +92,11 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
       <div class="tv-player-chrome">
         <div class="tv-player-top">
           <div class="tv-player-top-start">
-            <button type="button" class="tv-player-back" data-tv-focusable data-tv-zone="player" data-tv-row="player-top" data-player-action="close">
+            <button type="button" class="tv-player-back is-icon-only" data-tv-focusable data-tv-zone="player" data-tv-row="player-top" data-player-action="close" aria-label="بازگشت">
               <span class="tv-player-back-icon" aria-hidden="true">${icons.back}</span>
-              <span class="tv-player-back-label">بازگشت</span>
             </button>
             <div class="tv-player-title" data-player-title dir="auto">${esc(source.title)}</div>
           </div>
-          <div class="tv-player-engine" data-player-engine></div>
         </div>
 
         <div class="tv-player-center" data-player-center>
@@ -93,7 +113,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
           </div>
         </div>
 
-        <div class="tv-player-menu" data-player-menu hidden></div>
+        <div class="tv-player-settings" data-player-settings hidden></div>
 
         <div class="tv-player-hud" data-player-controls>
           <button type="button" class="tv-player-seekbar" data-tv-focusable data-tv-zone="player" data-tv-row="player-seek" data-player-action="seekbar" aria-label="زمان‌نما">
@@ -105,27 +125,21 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
           </button>
 
           <div class="tv-player-bar">
-            <div class="tv-player-bar-start" data-tv-row="player-controls">
-              <button type="button" class="tv-player-btn is-primary is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="toggle" data-player-toggle aria-label="پخش/توقف">${icons.play}</button>
-              <button type="button" class="tv-player-btn is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="seek-back" aria-label="عقب ۱۰ ثانیه">${icons.rewind}<span class="tv-player-btn-caption">۱۰-</span></button>
-              <button type="button" class="tv-player-btn is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="seek-fwd" aria-label="جلو ۱۰ ثانیه">${icons.forward}<span class="tv-player-btn-caption">۱۰+</span></button>
-              <div class="tv-player-volume">
-                <button type="button" class="tv-player-btn is-icon" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="mute" data-player-mute aria-label="بی‌صدا">${icons.volume}</button>
-                <button type="button" class="tv-player-btn is-compact" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="vol-down" aria-label="کاهش صدا">−</button>
-                <button type="button" class="tv-player-btn is-compact" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="vol-up" aria-label="افزایش صدا">+</button>
-              </div>
-              <div class="tv-player-timechip"><span data-player-current>۰:۰۰</span><span class="tv-player-time-sep">/</span><span data-player-duration>۰:۰۰</span></div>
+            <div class="tv-player-bar-start">
+              <button type="button" class="tv-player-iconbtn is-play" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="toggle" data-player-toggle aria-label="پخش/توقف">${icons.pause}</button>
+              <button type="button" class="tv-player-iconbtn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="mute" data-player-mute aria-label="بی‌صدا">${icons.volume}</button>
+              <div class="tv-player-time" dir="ltr"><span data-player-current>00:00</span><span class="tv-player-time-sep"> / </span><span data-player-duration>00:00</span></div>
             </div>
 
-            <div class="tv-player-bar-end" data-tv-row="player-menus">
-              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="prev-ep" data-player-prev hidden>قبلی</button>
-              <button type="button" class="tv-player-btn is-accent" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="next-ep" data-player-next-ep hidden>قسمت بعد</button>
-              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-quality" data-player-quality hidden>کیفیت</button>
-              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-audio" data-player-audio hidden>صدا</button>
-              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-subtitle" data-player-subtitle hidden>زیرنویس</button>
-              <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menus" data-player-action="menu-speed" data-player-speed>سرعت</button>
+            <div class="tv-player-bar-end">
+              <button type="button" class="tv-player-textbtn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="prev-ep" data-player-prev hidden>قبلی</button>
+              <button type="button" class="tv-player-textbtn is-accent" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="next-ep" data-player-next-ep hidden>قسمت بعد</button>
+              <button type="button" class="tv-player-iconbtn is-settings" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="settings" data-player-settings-btn aria-label="تنظیمات">${icons.settings}</button>
+              <button type="button" class="tv-player-iconbtn" data-tv-focusable data-tv-zone="player" data-tv-row="player-controls" data-player-action="fullscreen" data-player-fullscreen aria-label="تمام‌صفحه">${icons.fullscreen}</button>
             </div>
           </div>
+
+          <img class="tv-player-brand" src="/cinema_logo.png" alt="" width="72" height="28" decoding="async" />
           <p class="tv-player-status" data-player-status></p>
         </div>
       </div>
@@ -135,6 +149,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   host.appendChild(overlay);
 
   const video = overlay.querySelector<HTMLVideoElement>(".tv-player-video")!;
+  const playerRoot = overlay.querySelector<HTMLElement>(".tv-player")!;
   const controller = new TvPlayerController();
   controller.mount(video);
   const adapter = new PlayerRemoteAdapter(controller);
@@ -147,19 +162,16 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const currentEl = overlay.querySelector<HTMLElement>("[data-player-current]")!;
   const durationEl = overlay.querySelector<HTMLElement>("[data-player-duration]")!;
   const statusEl = overlay.querySelector<HTMLElement>("[data-player-status]")!;
-  const engineEl = overlay.querySelector<HTMLElement>("[data-player-engine]")!;
   const titleEl = overlay.querySelector<HTMLElement>("[data-player-title]")!;
   const toggleBtn = overlay.querySelector<HTMLElement>("[data-player-toggle]")!;
   const muteBtn = overlay.querySelector<HTMLElement>("[data-player-mute]")!;
+  const settingsBtn = overlay.querySelector<HTMLElement>("[data-player-settings-btn]")!;
+  const fullscreenBtn = overlay.querySelector<HTMLElement>("[data-player-fullscreen]")!;
   const center = overlay.querySelector<HTMLElement>("[data-player-center]")!;
   const playGate = overlay.querySelector<HTMLElement>(".tv-player-playgate")!;
-  const menuEl = overlay.querySelector<HTMLElement>("[data-player-menu]")!;
+  const settingsEl = overlay.querySelector<HTMLElement>("[data-player-settings]")!;
   const nextEl = overlay.querySelector<HTMLElement>("[data-player-next]")!;
   const nextLabel = overlay.querySelector<HTMLElement>("[data-player-next-label]")!;
-  const qualityBtn = overlay.querySelector<HTMLElement>("[data-player-quality]")!;
-  const audioBtn = overlay.querySelector<HTMLElement>("[data-player-audio]")!;
-  const subtitleBtn = overlay.querySelector<HTMLElement>("[data-player-subtitle]")!;
-  const speedBtn = overlay.querySelector<HTMLElement>("[data-player-speed]")!;
   const prevBtn = overlay.querySelector<HTMLElement>("[data-player-prev]")!;
   const nextEpBtn = overlay.querySelector<HTMLElement>("[data-player-next-ep]")!;
   const loadingEl = overlay.querySelector<HTMLElement>("[data-player-loading]")!;
@@ -171,7 +183,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
     seekFlashEl.className = `tv-player-seek-flash is-${side}`;
     seekFlashEl.innerHTML = `
       <div class="tv-player-seek-flash-icon">${side === "left" ? icons.rewind : icons.forward}</div>
-      <span>${toFa(String(amount))} ثانیه</span>
+      <span>${amount} ثانیه</span>
     `;
     if (seekFlashTimer !== null) window.clearTimeout(seekFlashTimer);
     seekFlashTimer = window.setTimeout(() => {
@@ -180,94 +192,181 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   };
 
   let hideTimer: number | null = null;
-  let openMenu: MenuKind = null;
+  let settingsView: SettingsView | null = null;
   let nextTimer: number | null = null;
   let nextCountdown = 10;
   let endedHandled = false;
+  let isFs = false;
+
+  const settingsOpen = () => settingsView !== null;
 
   const showHud = (persist = false) => {
     overlay.classList.add("is-hud-visible");
     if (hideTimer !== null) window.clearTimeout(hideTimer);
-    if (persist || openMenu || !nextEl.hidden) return;
+    if (persist || settingsOpen() || !nextEl.hidden) return;
     hideTimer = window.setTimeout(() => {
-      if (controller.getSnapshot().isPlaying && !openMenu && nextEl.hidden) {
+      if (controller.getSnapshot().isPlaying && !settingsOpen() && nextEl.hidden) {
         overlay.classList.remove("is-hud-visible");
       }
     }, 5000);
   };
 
-  const closeMenu = () => {
-    openMenu = null;
-    menuEl.hidden = true;
-    menuEl.innerHTML = "";
-    invalidateFocusCache();
+  const syncFullscreenIcon = () => {
+    isFs = Boolean(
+      document.fullscreenElement === playerRoot ||
+        document.fullscreenElement === overlay ||
+        document.fullscreenElement === video,
+    );
+    fullscreenBtn.innerHTML = isFs ? icons.fullscreenExit : icons.fullscreen;
   };
 
-  const renderMenu = (kind: MenuKind, snap: PlayerSnapshot) => {
-    if (!kind) {
-      closeMenu();
-      return;
+  const toggleFullscreen = async () => {
+    try {
+      if (
+        document.fullscreenElement === playerRoot ||
+        document.fullscreenElement === overlay ||
+        document.fullscreenElement === video
+      ) {
+        await document.exitFullscreen?.();
+      } else {
+        const target = playerRoot as HTMLElement & { webkitRequestFullscreen?: () => void };
+        if (target.requestFullscreen) await target.requestFullscreen();
+        else target.webkitRequestFullscreen?.();
+      }
+    } catch {
+      /* fullscreen support varies */
     }
-    openMenu = kind;
-    let title = "";
-    let optionsHtml = "";
-    if (kind === "quality") {
-      title = "کیفیت";
-      const levels = [{ id: -1, label: "خودکار" }, ...snap.levels];
-      optionsHtml = levels
-        .map(
-          (level) => `
-          <button type="button" class="tv-player-menu-item${snap.selectedQuality === level.id ? " is-active" : ""}"
-            data-tv-focusable data-tv-zone="player" data-tv-row="player-menu"
-            data-player-action="pick-quality" data-value="${level.id}">${esc(level.label)}</button>`,
-        )
-        .join("");
-    } else if (kind === "audio") {
-      title = "صدا";
-      optionsHtml = snap.audioOptions
-        .map(
-          (opt) => `
-          <button type="button" class="tv-player-menu-item${snap.selectedAudio === opt.id ? " is-active" : ""}"
-            data-tv-focusable data-tv-zone="player" data-tv-row="player-menu"
-            data-player-action="pick-audio" data-value="${esc(opt.id)}">${esc(opt.label)}</button>`,
-        )
-        .join("");
-    } else if (kind === "subtitle") {
-      title = "زیرنویس";
-      optionsHtml = snap.subtitleOptions
-        .map(
-          (opt) => `
-          <button type="button" class="tv-player-menu-item${snap.selectedSubtitle === opt.index ? " is-active" : ""}"
-            data-tv-focusable data-tv-zone="player" data-tv-row="player-menu"
-            data-player-action="pick-subtitle" data-value="${opt.index}">${esc(opt.label)}</button>`,
-        )
-        .join("");
-    } else if (kind === "speed") {
-      title = "سرعت پخش";
-      const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
-      optionsHtml = rates
-        .map(
+    syncFullscreenIcon();
+  };
+
+  const closeSettings = (refocus = true) => {
+    settingsView = null;
+    settingsEl.hidden = true;
+    settingsEl.innerHTML = "";
+    settingsBtn.classList.remove("is-open");
+    invalidateFocusCache();
+    if (refocus) focusElement(settingsBtn);
+    showHud();
+  };
+
+  const focusSettingsFirst = () => {
+    const active =
+      settingsEl.querySelector<HTMLElement>(".tv-player-settings-option.is-active") ||
+      settingsEl.querySelector<HTMLElement>(".tv-player-settings-row") ||
+      settingsEl.querySelector<HTMLElement>(".tv-player-settings-option") ||
+      settingsEl.querySelector<HTMLElement>("[data-tv-focusable]");
+    if (active) focusElement(active);
+  };
+
+  const renderSettings = (view: SettingsView, snap: PlayerSnapshot) => {
+    settingsView = view;
+    settingsBtn.classList.add("is-open");
+
+    const showQuality = snap.levels.length > 0;
+    const showAudio = snap.audioOptions.length > 1;
+    const showSubtitle = snap.hasSubtitle || snap.subtitleOptions.some((s) => s.index >= 0);
+    // Speed always available (like cinema-front)
+
+    if (view === "root") {
+      const rows: string[] = [];
+      if (showQuality) {
+        rows.push(`
+          <button type="button" class="tv-player-settings-row" data-tv-focusable data-tv-zone="player" data-tv-row="player-settings" data-player-action="settings-open" data-value="quality">
+            <span class="tv-player-settings-label">کیفیت</span>
+            <span class="tv-player-settings-value"><span>${esc(qualitySummary(snap))}</span>${icons.chevronLeft}</span>
+          </button>`);
+      }
+      if (showAudio) {
+        rows.push(`
+          <button type="button" class="tv-player-settings-row" data-tv-focusable data-tv-zone="player" data-tv-row="player-settings" data-player-action="settings-open" data-value="audio">
+            <span class="tv-player-settings-label">صدا</span>
+            <span class="tv-player-settings-value"><span>${esc(audioSummary(snap))}</span>${icons.chevronLeft}</span>
+          </button>`);
+      }
+      if (showSubtitle) {
+        rows.push(`
+          <button type="button" class="tv-player-settings-row" data-tv-focusable data-tv-zone="player" data-tv-row="player-settings" data-player-action="settings-open" data-value="subtitle">
+            <span class="tv-player-settings-label">زیرنویس</span>
+            <span class="tv-player-settings-value"><span>${esc(subtitleSummary(snap))}</span>${icons.chevronLeft}</span>
+          </button>`);
+      }
+      rows.push(`
+        <button type="button" class="tv-player-settings-row" data-tv-focusable data-tv-zone="player" data-tv-row="player-settings" data-player-action="settings-open" data-value="speed">
+          <span class="tv-player-settings-label">سرعت</span>
+          <span class="tv-player-settings-value"><span>${esc(speedSummary(snap))}</span>${icons.chevronLeft}</span>
+        </button>`);
+
+      settingsEl.innerHTML = `
+        <div class="tv-player-settings-panel" dir="rtl">
+          <div class="tv-player-settings-head">
+            <button type="button" class="tv-player-settings-close" data-tv-focusable data-tv-zone="player" data-tv-row="player-settings-head" data-player-action="settings-close" aria-label="بستن">${icons.close}</button>
+            <strong class="tv-player-settings-title">تنظیمات</strong>
+          </div>
+          <div class="tv-player-settings-list">${rows.join("")}</div>
+        </div>`;
+    } else {
+      const titles: Record<Exclude<SettingsView, "root">, string> = {
+        quality: "کیفیت",
+        audio: "صدا",
+        subtitle: "زیرنویس",
+        speed: "سرعت",
+      };
+      let optionsHtml = "";
+      if (view === "quality") {
+        const levels = [{ id: -1, label: "خودکار" }, ...snap.levels];
+        optionsHtml = levels
+          .map(
+            (level) => `
+            <button type="button" class="tv-player-settings-option${snap.selectedQuality === level.id ? " is-active" : ""}"
+              data-tv-focusable data-tv-zone="player" data-tv-row="player-settings-sub"
+              data-player-action="pick-quality" data-value="${level.id}">${esc(level.label)}</button>`,
+          )
+          .join("");
+      } else if (view === "audio") {
+        optionsHtml = snap.audioOptions
+          .map(
+            (opt) => `
+            <button type="button" class="tv-player-settings-option${snap.selectedAudio === opt.id ? " is-active" : ""}"
+              data-tv-focusable data-tv-zone="player" data-tv-row="player-settings-sub"
+              data-player-action="pick-audio" data-value="${esc(opt.id)}">${esc(opt.label)}</button>`,
+          )
+          .join("");
+      } else if (view === "subtitle") {
+        optionsHtml = snap.subtitleOptions
+          .map(
+            (opt) => `
+            <button type="button" class="tv-player-settings-option${snap.selectedSubtitle === opt.index ? " is-active" : ""}"
+              data-tv-focusable data-tv-zone="player" data-tv-row="player-settings-sub"
+              data-player-action="pick-subtitle" data-value="${opt.index}">${esc(opt.label)}</button>`,
+          )
+          .join("");
+      } else if (view === "speed") {
+        optionsHtml = SPEED_RATES.map(
           (rate) => `
-          <button type="button" class="tv-player-menu-item${snap.playbackRate === rate ? " is-active" : ""}"
-            data-tv-focusable data-tv-zone="player" data-tv-row="player-menu"
-            data-player-action="pick-speed" data-value="${rate}">${toFa(String(rate))}×</button>`,
-        )
-        .join("");
+            <button type="button" class="tv-player-settings-option${snap.playbackRate === rate ? " is-active" : ""}"
+              data-tv-focusable data-tv-zone="player" data-tv-row="player-settings-sub"
+              data-player-action="pick-speed" data-value="${rate}">${rate === 1 ? "1x" : `${rate}x`}</button>`,
+        ).join("");
+      }
+
+      settingsEl.innerHTML = `
+        <div class="tv-player-settings-panel" dir="rtl">
+          <div class="tv-player-settings-head">
+            <button type="button" class="tv-player-settings-close" data-tv-focusable data-tv-zone="player" data-tv-row="player-settings-head" data-player-action="settings-back" aria-label="بازگشت">${icons.back}</button>
+            <strong class="tv-player-settings-title">${titles[view]}</strong>
+          </div>
+          <div class="tv-player-settings-list">${optionsHtml}</div>
+        </div>`;
     }
-    menuEl.innerHTML = `
-      <div class="tv-player-menu-card">
-        <div class="tv-player-menu-head">
-          <strong>${esc(title)}</strong>
-          <button type="button" class="tv-player-btn" data-tv-focusable data-tv-zone="player" data-tv-row="player-menu" data-player-action="menu-close">بستن</button>
-        </div>
-        <div class="tv-player-menu-list">${optionsHtml}</div>
-      </div>
-    `;
-    menuEl.hidden = false;
+
+    settingsEl.hidden = false;
     showHud(true);
     invalidateFocusCache();
-    const first = menuEl.querySelector<HTMLElement>(".tv-player-menu-item.is-active, .tv-player-menu-item");
-    if (first) focusElement(first);
+    window.setTimeout(() => focusSettingsFirst(), 0);
+  };
+
+  const openSettingsRoot = () => {
+    renderSettings("root", controller.getSnapshot());
   };
 
   const updateNavButtons = () => {
@@ -287,7 +386,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
     const adj = which === "next" ? source.nextEpisode : source.prevEpisode;
     if (!adj || !source.slug) return;
     cancelNextEpisode();
-    closeMenu();
+    closeSettings(false);
     statusEl.textContent = "در حال بارگذاری قسمت…";
     statusEl.classList.remove("is-error");
     try {
@@ -324,7 +423,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
     endedHandled = true;
     nextCountdown = 10;
     nextEl.hidden = false;
-    nextLabel.textContent = `قسمت بعد در ${toFa(String(nextCountdown))} ثانیه: ${source.nextEpisode.title}`;
+    nextLabel.textContent = `قسمت بعد در ${nextCountdown} ثانیه: ${source.nextEpisode.title}`;
     showHud(true);
     invalidateFocusCache();
     const nowBtn = nextEl.querySelector<HTMLElement>('[data-player-action="next-now"]');
@@ -336,7 +435,7 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
         void playAdjacent("next");
         return;
       }
-      nextLabel.textContent = `قسمت بعد در ${toFa(String(nextCountdown))} ثانیه: ${source.nextEpisode?.title || ""}`;
+      nextLabel.textContent = `قسمت بعد در ${nextCountdown} ثانیه: ${source.nextEpisode?.title || ""}`;
     }, 1000);
   };
 
@@ -349,36 +448,31 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
     thumbEl.style.left = `${clamped}%`;
     currentEl.textContent = formatTime(snap.currentTime);
     durationEl.textContent = formatTime(snap.duration);
-    engineEl.textContent =
-      snap.engine === "hls"
-        ? "HLS"
-        : snap.engine === "native-hls"
-          ? "HLS بومی"
-          : snap.engine === "progressive"
-            ? "MP4"
-            : "";
     toggleBtn.innerHTML = snap.isPlaying ? icons.pause : icons.play;
     playGate.innerHTML = snap.isPlaying ? icons.pause : icons.play;
     muteBtn.innerHTML = snap.isMuted || snap.volume === 0 ? icons.volumeOff : icons.volume;
     center.hidden = snap.isPlaying;
     loadingEl.hidden = !(snap.isBuffering && !snap.error && !snap.isEnded);
-    qualityBtn.hidden = snap.levels.length === 0;
-    qualityBtn.textContent =
-      snap.selectedQuality < 0
-        ? "کیفیت: خودکار"
-        : `کیفیت: ${snap.levels.find((l) => l.id === snap.selectedQuality)?.label || ""}`;
-    audioBtn.hidden = snap.audioOptions.length < 2;
-    audioBtn.textContent = `صدا: ${
-      snap.audioOptions.find((a) => a.id === snap.selectedAudio)?.label || "اصلی"
-    }`;
-    subtitleBtn.hidden = !snap.hasSubtitle;
-    subtitleBtn.textContent = snap.subtitleEnabled
-      ? `زیرنویس: ${snap.subtitleOptions.find((s) => s.index === snap.selectedSubtitle)?.label || "روشن"}`
-      : "زیرنویس";
-    subtitleBtn.classList.toggle("is-active", snap.subtitleEnabled);
-    speedBtn.textContent = `سرعت: ${toFa(String(snap.playbackRate))}×`;
     statusEl.textContent = snap.error || "";
     statusEl.classList.toggle("is-error", Boolean(snap.error));
+
+    // Hide settings gear only when literally nothing configurable exists (speed always does).
+    settingsBtn.hidden = false;
+
+    if (settingsView) {
+      // Keep open panel labels fresh without stealing focus on every tick.
+      const panel = settingsEl.querySelector(".tv-player-settings-panel");
+      if (panel && settingsView === "root") {
+        const q = settingsEl.querySelector('[data-value="quality"] .tv-player-settings-value span');
+        const a = settingsEl.querySelector('[data-value="audio"] .tv-player-settings-value span');
+        const s = settingsEl.querySelector('[data-value="subtitle"] .tv-player-settings-value span');
+        const sp = settingsEl.querySelector('[data-value="speed"] .tv-player-settings-value span');
+        if (q) q.textContent = qualitySummary(snap);
+        if (a) a.textContent = audioSummary(snap);
+        if (s) s.textContent = subtitleSummary(snap);
+        if (sp) sp.textContent = speedSummary(snap);
+      }
+    }
 
     if (snap.isEnded && source.nextEpisode && !endedHandled) {
       startNextCountdown();
@@ -403,11 +497,15 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const unsub = controller.onChange(paint);
   updateNavButtons();
 
+  const onFsChange = () => syncFullscreenIcon();
+  document.addEventListener("fullscreenchange", onFsChange);
+
   const close = () => {
     if (hideTimer !== null) window.clearTimeout(hideTimer);
     if (nextTimer !== null) window.clearInterval(nextTimer);
     if (seekFlashTimer !== null) window.clearTimeout(seekFlashTimer);
     window.removeEventListener("keydown", onKeyDown, true);
+    document.removeEventListener("fullscreenchange", onFsChange);
     overlay.removeEventListener("click", onClick);
     unsub();
     setActivePlayerRemoteAdapter(null);
@@ -435,38 +533,47 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
       return;
     }
     if (action === "toggle") void controller.togglePlay();
-    if (action === "seek-back") {
-      controller.seek(-10);
-      flashSeek("left", 10);
-    }
-    if (action === "seek-fwd") {
-      controller.seek(10);
-      flashSeek("right", 10);
-    }
-    if (action === "vol-up") controller.setVolume(controller.getSnapshot().volume + 0.1);
-    if (action === "vol-down") controller.setVolume(controller.getSnapshot().volume - 0.1);
     if (action === "mute") controller.setMuted(!controller.getSnapshot().isMuted);
-    if (action === "menu-quality") renderMenu(openMenu === "quality" ? null : "quality", controller.getSnapshot());
-    if (action === "menu-audio") renderMenu(openMenu === "audio" ? null : "audio", controller.getSnapshot());
-    if (action === "menu-subtitle") renderMenu(openMenu === "subtitle" ? null : "subtitle", controller.getSnapshot());
-    if (action === "menu-speed") renderMenu(openMenu === "speed" ? null : "speed", controller.getSnapshot());
-    if (action === "menu-close") {
-      closeMenu();
-      showHud();
+    if (action === "fullscreen") void toggleFullscreen();
+    if (action === "settings") {
+      if (settingsOpen()) closeSettings();
+      else openSettingsRoot();
+      return;
+    }
+    if (action === "settings-close") {
+      closeSettings();
+      return;
+    }
+    if (action === "settings-back") {
+      renderSettings("root", controller.getSnapshot());
+      return;
+    }
+    if (action === "settings-open") {
+      const next = value as SettingsView;
+      if (next === "quality" || next === "audio" || next === "subtitle" || next === "speed") {
+        renderSettings(next, controller.getSnapshot());
+      }
+      return;
     }
     if (action === "pick-quality") {
       controller.setLevel(Number(value));
-      closeMenu();
+      renderSettings("root", controller.getSnapshot());
+      return;
     }
     if (action === "pick-audio") {
-      void controller.setAudioTrack(value).then(() => closeMenu());
+      void controller.setAudioTrack(value).then(() => renderSettings("root", controller.getSnapshot()));
+      return;
     }
     if (action === "pick-subtitle") {
-      void controller.setSubtitleTrack(Number(value)).then(() => closeMenu());
+      void controller.setSubtitleTrack(Number(value)).then(() =>
+        renderSettings("root", controller.getSnapshot()),
+      );
+      return;
     }
     if (action === "pick-speed") {
       controller.setPlaybackRate(Number(value));
-      closeMenu();
+      renderSettings("root", controller.getSnapshot());
+      return;
     }
     if (action === "next-ep") void playAdjacent("next");
     if (action === "prev-ep") void playAdjacent("prev");
@@ -489,11 +596,16 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
   const onKeyDown = (event: KeyboardEvent) => {
     if (!overlay.isConnected) return;
     if (isBackKey(event)) {
-      if (openMenu) {
+      if (settingsView && settingsView !== "root") {
         event.preventDefault();
         event.stopPropagation();
-        closeMenu();
-        showHud();
+        renderSettings("root", controller.getSnapshot());
+        return;
+      }
+      if (settingsOpen()) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSettings();
         return;
       }
       if (!nextEl.hidden) {
@@ -502,12 +614,13 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
         cancelNextEpisode();
         return;
       }
-      // let app.ts close player via closePlayerScreen
       return;
     }
 
     const hudHidden = !overlay.classList.contains("is-hud-visible");
     const key = event.key;
+    const active = document.activeElement as HTMLElement | null;
+    const onSeekbar = Boolean(active?.closest?.("[data-player-action='seekbar']"));
 
     if (hudHidden && (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown")) {
       event.preventDefault();
@@ -523,6 +636,16 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
       }
       if (key === "ArrowUp") controller.setVolume(controller.getSnapshot().volume + 0.1);
       if (key === "ArrowDown") controller.setVolume(controller.getSnapshot().volume - 0.1);
+      return;
+    }
+
+    if (!hudHidden && onSeekbar && (key === "ArrowLeft" || key === "ArrowRight")) {
+      event.preventDefault();
+      event.stopPropagation();
+      const amount = key === "ArrowLeft" ? -10 : 10;
+      controller.seek(amount);
+      flashSeek(key === "ArrowLeft" ? "left" : "right", 10);
+      showHud();
       return;
     }
 
@@ -553,16 +676,10 @@ export async function openPlayerScreen(options: OpenPlayerOptions): Promise<void
       controller.toggleSubtitle();
       return;
     }
-    if (key === "ArrowLeft" && event.shiftKey) {
+    if (key === "f" || key === "F") {
       event.preventDefault();
-      controller.seek(-10);
       showHud();
-      return;
-    }
-    if (key === "ArrowRight" && event.shiftKey) {
-      event.preventDefault();
-      controller.seek(10);
-      showHud();
+      void toggleFullscreen();
       return;
     }
 
