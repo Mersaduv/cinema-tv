@@ -103,7 +103,7 @@ function renderKeyboard(lang: "fa" | "en"): string {
       ${rows
         .map(
           (row, ri) => `
-        <div class="tv-search-kb-row" data-tv-row="search-kb-${ri}">
+        <div class="tv-search-kb-row" style="--kb-cols:${row.length}" data-tv-row="search-kb-${ri}">
           ${row
             .map((ch) => {
               const autofocus = lang === "fa" && ri === 0 && ch === "چ" ? ' data-tv-autofocus="1"' : "";
@@ -113,7 +113,7 @@ function renderKeyboard(lang: "fa" | "en"): string {
         </div>`,
         )
         .join("")}
-      <div class="tv-search-kb-row tv-search-kb-actions" data-tv-row="search-kb-actions">
+      <div class="tv-search-kb-row tv-search-kb-actions" style="--kb-cols:4" data-tv-row="search-kb-actions">
         <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="lang">${langLabel}</button>
         <button type="button" class="tv-search-key is-space" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="space">فاصله</button>
         <button type="button" class="tv-search-key is-action" data-tv-focusable data-tv-zone="search-kb" data-tv-row="search-kb-actions" data-kb-action="clear">پاک</button>
@@ -134,27 +134,28 @@ function escapeAttr(value: string): string {
 export function renderSearchScreen(): string {
   return `
     <div class="tv-search-page" data-tv-search-page>
-      <button
-        type="button"
-        class="tv-search-back"
-        data-tv-focusable
-        data-tv-zone="chrome"
-        data-tv-row="search-back"
-        data-search-action="back"
-      >${icons.back}<span>بازگشت</span></button>
-
       <div class="tv-search-layout">
         <section class="tv-search-main" aria-label="نتایج و فیلترها">
           <div class="tv-search-filters-head">
             <h2 class="tv-search-section-title">فیلترها</h2>
-            <button
-              type="button"
-              class="tv-search-clear-filters"
-              data-tv-focusable
-              data-tv-zone="search-filters"
-              data-tv-row="search-filters-clear"
-              data-search-action="clear-filters"
-            >پاک کردن</button>
+            <div class="tv-search-filters-actions">
+              <button
+                type="button"
+                class="tv-search-back"
+                data-tv-focusable
+                data-tv-zone="search-filters"
+                data-tv-row="search-filters-actions"
+                data-search-action="back"
+              >${icons.back}<span>بازگشت</span></button>
+              <button
+                type="button"
+                class="tv-search-clear-filters"
+                data-tv-focusable
+                data-tv-zone="search-filters"
+                data-tv-row="search-filters-actions"
+                data-search-action="clear-filters"
+              >پاک کردن</button>
+            </div>
           </div>
           <div class="tv-search-filter-chips" id="tv-search-filter-chips" role="toolbar" aria-label="فیلترها">
             ${FILTER_CHIPS.map(

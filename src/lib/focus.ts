@@ -595,12 +595,11 @@ function resolveMove(
     if (direction === "left") {
       return spatialInZone(sameZone, from, direction);
     }
-    // Search back → prefer keyboard / filters over generic content
-    if (searchKb.length) {
-      return pickClosestY(searchKb, from.y) || searchKb[0]!;
-    }
     if (searchMain.length) {
       return pickClosestY(searchMain, from.y) || searchMain[0]!;
+    }
+    if (searchKb.length) {
+      return pickClosestY(searchKb, from.y) || searchKb[0]!;
     }
     if (contentZones.length) {
       return pickClosestY(contentZones, from.y) || contentZones[0]!;
@@ -608,7 +607,7 @@ function resolveMove(
     return null;
   }
 
-  // Search virtual keyboard (right panel) — LEFT jumps to filters/results
+  // Search virtual keyboard (physical RIGHT panel) — LEFT exits to filters/results
   if (zone === "search-kb") {
     if (direction === "up" || direction === "down") {
       return (
@@ -623,32 +622,27 @@ function resolveMove(
       const along = peers[at + step];
       if (along) return along;
     }
-    const spatial = spatialInZone(sameZone, from, direction);
-    if (spatial) return spatial;
-    if (direction === "left") {
-      if (searchMain.length) {
-        return pickClosestY(searchMain, from.y) || searchMain[0]!;
-      }
-      if (chrome.length) return chrome[0]!;
+    // At horizontal edge of the current key row: leave the keyboard pane.
+    // Do NOT spatial-hunt inside the keyboard (that trapped focus forever).
+    if (direction === "left" && searchMain.length) {
+      return pickClosestY(searchMain, from.y) || searchMain[0]!;
     }
     return null;
   }
 
-  // Search filters / results (left panel) — RIGHT jumps to keyboard
+  // Search filters / results (physical LEFT panel) — RIGHT exits to keyboard
   if (zone === "search-filters" || zone === "search-results") {
     if (direction === "up" || direction === "down") {
       const within =
         stepVerticalInZone(sameZone, from, direction) ||
         spatialInZone(sameZone, from, direction);
       if (within) return within;
-      // Cross between filters ↔ results
       if (direction === "down" && zone === "search-filters" && searchResults.length) {
         return pickClosestY(searchResults, from.y) || searchResults[0]!;
       }
       if (direction === "up" && zone === "search-results" && searchFilters.length) {
         return pickClosestY(searchFilters, from.y) || searchFilters[0]!;
       }
-      if (direction === "up" && chrome.length) return chrome[0]!;
       return null;
     }
     const peers = linePeers(sameZone, from);
@@ -658,13 +652,12 @@ function resolveMove(
       const along = peers[at + step];
       if (along) return along;
     }
+    // Allow wrap-line movement inside filters/results before leaving the pane.
     const spatial = spatialInZone(sameZone, from, direction);
     if (spatial) return spatial;
+    // At horizontal edge: jump to the keyboard pane (right).
     if (direction === "right" && searchKb.length) {
       return pickClosestY(searchKb, from.y) || searchKb[0]!;
-    }
-    if (direction === "left" && chrome.length) {
-      return chrome[0]!;
     }
     return null;
   }

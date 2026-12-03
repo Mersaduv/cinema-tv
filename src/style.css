@@ -732,10 +732,6 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-back {
-  position: absolute;
-  top: calc(16px * var(--tv-ui-scale));
-  left: calc(18px * var(--tv-ui-scale));
-  z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -743,10 +739,11 @@ a { color: var(--accent-soft); }
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(18, 22, 31, 0.92);
   color: #f6f7fb;
-  padding: 10px 16px;
-  font-size: calc(14px * var(--tv-ui-scale));
-  font-weight: 600;
+  padding: 8px 14px;
+  font-size: calc(13px * var(--tv-ui-scale));
+  font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .tv-search-back svg {
@@ -755,9 +752,14 @@ a { color: var(--accent-soft); }
   transform: scaleX(-1);
 }
 
+/*
+ * Force physical LTR columns so keyboard stays on the RIGHT even though
+ * the document is dir=rtl. Content inside panes keeps RTL.
+ */
 .tv-search-layout {
+  direction: ltr;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.78fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 0.82fr);
   gap: calc(16px * var(--tv-ui-scale));
   height: 100%;
   min-height: 0;
@@ -766,6 +768,8 @@ a { color: var(--accent-soft); }
 
 .tv-search-main,
 .tv-search-side {
+  direction: rtl;
+  min-width: 0;
   min-height: 0;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
@@ -782,8 +786,8 @@ a { color: var(--accent-soft); }
 .tv-search-side {
   display: flex;
   flex-direction: column;
-  padding: calc(18px * var(--tv-ui-scale));
-  overflow: auto;
+  padding: calc(14px * var(--tv-ui-scale));
+  overflow: hidden;
 }
 
 .tv-search-section-title,
@@ -802,6 +806,13 @@ a { color: var(--accent-soft); }
   margin-bottom: 12px;
 }
 
+.tv-search-filters-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .tv-search-clear-filters {
   border-radius: 999px;
   border: 1px solid rgba(225, 29, 72, 0.35);
@@ -811,6 +822,7 @@ a { color: var(--accent-soft); }
   font-size: calc(13px * var(--tv-ui-scale));
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .tv-search-filter-chips {
@@ -947,40 +959,52 @@ a { color: var(--accent-soft); }
 .tv-search-keyboard {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: clamp(4px, 0.7vw, 8px);
   direction: rtl;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 .tv-search-kb-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(var(--kb-cols, 10), minmax(0, 1fr));
+  gap: clamp(3px, 0.55vw, 7px);
+  width: 100%;
+  min-width: 0;
+}
+
+.tv-search-kb-actions {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.2fr) minmax(0, 0.9fr) minmax(0, 0.7fr);
 }
 
 .tv-search-key {
-  min-width: calc(42px * var(--tv-ui-scale));
-  min-height: calc(42px * var(--tv-ui-scale));
-  padding: 8px 10px;
+  min-width: 0;
+  width: 100%;
+  min-height: clamp(30px, 3.8vw, 46px);
+  padding: clamp(4px, 0.5vw, 8px) 2px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: #f6f7fb;
-  font-size: calc(16px * var(--tv-ui-scale));
+  font-size: clamp(11px, 1.25vw, 16px);
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
   line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tv-search-key.is-space {
-  flex: 1 1 auto;
-  min-width: calc(120px * var(--tv-ui-scale));
+  font-size: clamp(11px, 1.1vw, 14px);
 }
 
 .tv-search-key.is-action {
-  min-width: calc(56px * var(--tv-ui-scale));
-  font-size: calc(13px * var(--tv-ui-scale));
+  font-size: clamp(10px, 1.05vw, 13px);
 }
 
 .tv-search-key.is-icon {
@@ -989,8 +1013,8 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-key.is-icon svg {
-  width: 16px;
-  height: 16px;
+  width: clamp(12px, 1.2vw, 16px);
+  height: clamp(12px, 1.2vw, 16px);
   transform: scaleX(-1);
 }
 
@@ -1011,17 +1035,6 @@ a { color: var(--accent-soft); }
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
-}
-
-@media (max-width: 1100px) {
-  .tv-search-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(280px, 1fr);
-  }
-
-  .tv-search-side {
-    order: -1;
-  }
 }
 
 .detail-hero {
