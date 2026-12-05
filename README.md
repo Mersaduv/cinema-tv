@@ -11,22 +11,30 @@ npm run build
 npm run preview
 ```
 
-## Beta (Windows server)
+## Prod (Windows server LAN)
+
+```text
+http://172.27.86.14:3000/
+```
+
+Defaults on that host:
+
+- API → `http://172.27.86.14:8005/api`
+- Remote → `https://cinema.af`
+
+Override:
+
+```text
+?api=http://172.27.86.14:8005/api&remoteBase=https://cinema.af
+```
+
+## Beta (legacy)
 
 ```text
 http://172.27.86.14:5174/
 ```
 
-Defaults on that host:
-
-- API → `http://172.27.86.14:8006/api`
-- Remote → `http://172.27.86.14:8010/remote`
-
-Override:
-
-```text
-?api=http://172.27.86.14:8006/api&remoteBase=http://172.27.86.14:8010
-```
+Beta used API `:8006` and gateway `:8010` (now stopped on prod promote).
 
 ## Routes (hash)
 

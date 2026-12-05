@@ -11,11 +11,11 @@ function inferHosts(): { api: string; remote: string } {
     };
   }
 
-  // LAN beta TV preview (5173/5174/4173)
+  // LAN on app server IP — prod API :8005 (beta :8006/:8010 retired)
   if (hostname === "172.27.86.14") {
     return {
-      api: `${protocol}//${hostname}:8006/api`,
-      remote: `${protocol}//${hostname}:8010`,
+      api: `${protocol}//${hostname}:8005/api`,
+      remote: "https://cinema.af",
     };
   }
 
@@ -28,7 +28,7 @@ function inferHosts(): { api: string; remote: string } {
 
   return {
     api: "http://127.0.0.1:8005/api",
-    remote: "http://127.0.0.1:3000",
+    remote: "https://cinema.af",
   };
 }
 

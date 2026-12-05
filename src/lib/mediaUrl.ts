@@ -15,8 +15,8 @@ export function mediaOrigin(): string {
     return origin;
   }
   if (hostname === "172.27.86.14") {
-    // Beta: images proxied via gateway; fall back to API host.
-    return `${protocol}//${hostname}:8010`;
+    // Prod images/CDN via public host (IIS/edge), not beta gateway :8010.
+    return "https://cinema.af";
   }
   if (hostname === "cinema.af" || hostname === "www.cinema.af" || hostname === "tv.cinema.af") {
     return `${protocol}//${hostname}`;
