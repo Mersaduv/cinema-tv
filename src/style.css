@@ -960,12 +960,12 @@ a { color: var(--accent-soft); }
 }
 
 .tv-search-input-wrap {
-  position: relative;
+    position: relative;
   margin-bottom: 14px;
-}
+  }
 
 .tv-search-input-icon {
-  position: absolute;
+    position: absolute;
   top: 50%;
   right: 14px;
   transform: translateY(-50%);
@@ -1664,7 +1664,7 @@ a { color: var(--accent-soft); }
 .seasons-ep-card {
   appearance: none;
   display: flex;
-  flex-direction: column;
+    flex-direction: column;
   gap: 10px;
   width: 100%;
   margin: 0;
@@ -1868,7 +1868,7 @@ a { color: var(--accent-soft); }
   display: block;
   width: 100%;
   margin: 0;
-  text-align: center;
+    text-align: center;
   border: 2px solid transparent;
   border-radius: 14px;
   background: transparent;
@@ -2376,7 +2376,7 @@ a { color: var(--accent-soft); }
   position: absolute;
   inset: 0;
   z-index: 4;
-  display: flex;
+    display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -2413,8 +2413,8 @@ a { color: var(--accent-soft); }
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+    align-items: center;
+    gap: 8px;
   color: #fff;
   font-weight: 700;
   pointer-events: none;
@@ -2440,7 +2440,7 @@ a { color: var(--accent-soft); }
   background: rgba(255, 255, 255, 0.15);
     display: flex;
     align-items: center;
-  justify-content: center;
+    justify-content: center;
 }
 
 .tv-player-settings {
@@ -2504,7 +2504,7 @@ a { color: var(--accent-soft); }
 
 .tv-player-settings-row,
 .tv-player-settings-option {
-  width: 100%;
+      width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2771,7 +2771,7 @@ a { color: var(--accent-soft); }
   flex: 0 0 auto;
   width: 100%;
   margin-bottom: 0;
-  box-sizing: border-box;
+      box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -3084,8 +3084,8 @@ a { color: var(--accent-soft); }
 
 .profile-avatar svg {
   width: 48px;
-  height: 48px;
-}
+    height: 48px;
+  }
 
 .profile-name {
   margin: 0 0 12px;
@@ -3173,7 +3173,7 @@ a { color: var(--accent-soft); }
 }
 
 .tv-youtube-frame-wrap {
-  position: absolute;
+    position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
